@@ -199,7 +199,7 @@ uv run lares-satellite listen --threshold 0.7 recordings/*.wav
 ```
 
 Settings live in `~/.config/lares/satellite.toml`. The flags `--config`, `--threshold`, `--model`,
-`--personal-head` and `--device` override it, for both commands. `run` also takes `--url`. These are
+`--personal-head` and `--device` override it, for every command. `run` also takes `--url`. These are
 the defaults:
 
 ```toml

@@ -12,6 +12,8 @@ from lares_satellite.client import CoreRejected
 from lares_satellite.config import THRESHOLD, ConfigError, check_url
 from lares_satellite.listen import WavError
 from lares_satellite.listen import run as listen_command
+from lares_satellite.record import RecordError
+from lares_satellite.record import run as record_command
 from lares_satellite.run import run as run_command
 from lares_satellite.wake import WakeError
 
@@ -79,6 +81,14 @@ def parse_args() -> argparse.Namespace:
     )
     run.add_argument("--url", type=url, help="the core's WebSocket URL (default: from the config)")
 
+    record = subparsers.add_parser(
+        "record",
+        parents=[shared],
+        help="Record the utterances a replay corpus names",
+        description="Records each WAV that DIR/corpus.toml names and DIR lacks, so it can resume.",
+    )
+    record.add_argument("directory", type=Path, metavar="DIR", help="holds corpus.toml")
+
     return parser.parse_args()
 
 
@@ -89,9 +99,19 @@ def main() -> None:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
 
+    commands = {"listen": listen_command, "record": record_command, "run": run_command}
+
     try:
-        asyncio.run(listen_command(args) if args.command == "listen" else run_command(args))
-    except (ModelError, AudioError, ConfigError, WakeError, WavError, CoreRejected) as error:
+        asyncio.run(commands[args.command](args))
+    except (
+        ModelError,
+        AudioError,
+        ConfigError,
+        WakeError,
+        WavError,
+        RecordError,
+        CoreRejected,
+    ) as error:
         log.error("%s", error)
         sys.exit(1)
     except KeyboardInterrupt:
