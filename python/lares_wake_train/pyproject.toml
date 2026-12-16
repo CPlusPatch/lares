@@ -1,0 +1,13 @@
+[project]
+name = "lares-wake-train"
+version = "0.0.0"
+description = "Personal wake-word training from collected takes."
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+lares-wake-train = "lares_wake_train.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"

@@ -1,0 +1,13 @@
+[project]
+name = "lares-satellite"
+version = "0.0.0"
+description = "Desktop endpoint: capture, echo cancellation check, wake word, VAD and playback."
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+lares-satellite = "lares_satellite.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
