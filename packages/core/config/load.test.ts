@@ -169,3 +169,39 @@ Deno.test("policy overrides merge into the default policy", async () => {
     assertEquals(config.policy.classes, { ...defaultPolicy.classes, read: "confirm" });
     assertEquals(config.policy.tools, { ...defaultPolicy.tools, calculator: "deny" });
 });
+
+Deno.test("endpoint devices come from the config file and the port from the environment", async () => {
+    const hash = "0".repeat(64);
+    const env = { ...home, LARES_ENDPOINT__PORT: "8000" };
+    const { readTextFile } = fakeFiles({
+        "/home/u/.config/lares/config.toml": [
+            "[endpoint.devices.kitchen]",
+            `token_sha256 = "${hash}"`,
+            "",
+        ].join("\n"),
+    });
+
+    const config = await loadConfig({ env, readTextFile });
+
+    assertEquals(config.endpoint, {
+        host: "127.0.0.1",
+        port: 8000,
+        devices: { kitchen: { token_sha256: hash } },
+    });
+});
+
+Deno.test("a bad token hash throws and names its path", async () => {
+    const { readTextFile } = fakeFiles({
+        "/home/u/.config/lares/config.toml": [
+            "[endpoint.devices.kitchen]",
+            'token_sha256 = "nope"',
+            "",
+        ].join("\n"),
+    });
+
+    await assertRejects(
+        () => loadConfig({ env: home, readTextFile }),
+        Error,
+        "endpoint.devices.kitchen.token_sha256",
+    );
+});

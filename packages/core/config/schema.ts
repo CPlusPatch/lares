@@ -35,6 +35,16 @@ export const configSchema = z.strictObject({
         classes: classes.prefault({}),
         tools: z.record(z.string(), verdict).prefault({}),
     }).prefault({}),
+    endpoint: z.strictObject({
+        host: z.string().default("127.0.0.1"),
+        // 0 picks any free port.
+        port: z.coerce.number().int().min(0).max(65535).default(7770),
+        // The hash is stored, never the token, since secrets stay out of the config file.
+        devices: z.record(
+            z.string().min(1),
+            z.strictObject({ token_sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
+        ).default({}),
+    }).prefault({}),
 });
 
 /** The config as parsed from a file and the environment. */

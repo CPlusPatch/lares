@@ -15,7 +15,7 @@
         "fmt": "deno fmt",
         "lint": "deno lint",
         "check": "deno check",
-        "test": "deno test --parallel",
+        "test": "deno test --parallel --allow-net=127.0.0.1",
         "lares": "deno run packages/core/main.ts",
         "schemas": "deno run --allow-write=packages/protocol/schemas packages/protocol/schemas.ts && deno run --allow-write=packages/core/schemas packages/core/config/schemas.ts",
         "brain-smoke": "deno run -A packages/core/brain/smoke.ts"
