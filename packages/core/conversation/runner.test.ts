@@ -3,6 +3,7 @@ import { assert, assertEquals, assertInstanceOf, fail } from "@std/assert";
 import type { Brain } from "../brain/brain.ts";
 import { fakeBrain } from "../brain/fake.ts";
 import type { Confirm } from "../tools/gateway.ts";
+import { turnVoice } from "../speech/voice.ts";
 import { conversationRunner } from "./runner.ts";
 
 const now = new Date("2026-01-01T00:00:00Z");
@@ -27,22 +28,56 @@ const request = (confirmation_id: string, timeoutMs: number): CoreMessage => ({
     expires_at: new Date(now.getTime() + timeoutMs).toISOString(),
 });
 
+type Synthesize = Parameters<typeof turnVoice>[0]["synthesize"];
+
+const decoder = new TextDecoder();
+
+/** Reads each stream's whole text, waits for that stream's gate if it has one, and yields it as audio. */
+const speech = (gates: (Promise<void> | undefined)[] = []) => {
+    const texts: string[] = [];
+    const synthesize: Synthesize = async function* (text) {
+        const index = texts.push("") - 1;
+
+        for await (const piece of text) texts[index] += piece;
+        await gates[index];
+
+        yield {
+            audio: new TextEncoder().encode(texts[index]),
+            rate: 22_050,
+            width: 2,
+            channels: 1,
+        };
+    };
+
+    return { texts, synthesize };
+};
+
 const setUp = (
     brain: (confirm: Confirm) => Brain,
-    options: { timeoutMs?: number; ids?: string[] } = {},
+    options: { timeoutMs?: number; ids?: string[]; synthesize?: Synthesize } = {},
 ) => {
     const sent: CoreMessage[] = [];
+    const frames: string[] = [];
+    const { synthesize } = options;
     const ids = options.ids ?? ["t1", "c1"];
     const runner = conversationRunner({
         send: (message) => sent.push(message),
         brain,
+        voice: synthesize && (({ turn_id, signal }) =>
+            turnVoice({
+                turn_id,
+                signal,
+                synthesize,
+                send: (message) => sent.push(message),
+                sendAudio: (audio) => frames.push(decoder.decode(audio)),
+            })),
         tier: "fast",
         confirmationTimeoutMs: options.timeoutMs ?? 60_000,
         newId: () => ids.shift() ?? fail("out of ids"),
         now: () => now,
     });
 
-    return { runner, sent };
+    return { runner, sent, frames };
 };
 
 const until = async (condition: () => boolean): Promise<void> => {
@@ -345,4 +380,191 @@ Deno.test("a confirmation left pending when the brain finishes is rejected", asy
     assertInstanceOf(rejection, Error);
     assertEquals(rejection.message, "Turn ended");
     assertEquals(sent.at(-1), state("t1", "done"));
+});
+
+const audioStart = (turn_id: string): CoreMessage => ({
+    type: "audio_start",
+    turn_id,
+    rate: 22_050,
+});
+
+const audioStop = (turn_id: string): CoreMessage => ({ type: "audio_stop", turn_id });
+
+const finalState = (sent: CoreMessage[], turn_id: string): string | undefined => {
+    const last = sent.findLast((m) => m.type === "turn_state" && m.turn_id === turn_id);
+
+    return last?.type === "turn_state" ? last.state : undefined;
+};
+
+Deno.test("done waits for the audio, and the turn stays replying meanwhile", async () => {
+    const release = Promise.withResolvers<void>();
+    const { synthesize, texts } = speech([release.promise]);
+    const { runner, sent, frames } = setUp(() => fakeBrain(() => ["Hello ", "world"]), {
+        synthesize,
+    });
+
+    runner.text("hi");
+    await until(() => sent.length === 4 && texts.length === 1);
+    await sleep(20);
+
+    assertEquals(sent, [
+        state("t1", "thinking"),
+        state("t1", "replying"),
+        delta("t1", "Hello "),
+        delta("t1", "world"),
+    ]);
+
+    release.resolve();
+    await until(() => finalState(sent, "t1") === "done");
+
+    assertEquals(texts, ["Hello world"]);
+    assertEquals(frames, ["Hello world"]);
+    assertEquals(sent.slice(4), [audioStart("t1"), audioStop("t1"), state("t1", "done")]);
+});
+
+Deno.test("text while speaking cancels the audio, and the next turn's audio follows cancelled", async () => {
+    const release = Promise.withResolvers<void>();
+    const { synthesize, texts } = speech([release.promise]);
+    const { runner, sent, frames } = setUp(() => fakeBrain((turn) => [turn.prompt]), {
+        synthesize,
+        ids: ["t1", "t2"],
+    });
+
+    runner.text("one");
+    await until(() => texts.length === 1);
+    runner.text("two");
+    await until(() => finalState(sent, "t2") === "done");
+    release.resolve();
+    await sleep(20);
+
+    assertEquals(sent, [
+        state("t1", "thinking"),
+        state("t1", "replying"),
+        delta("t1", "one"),
+        state("t1", "cancelled"),
+        state("t2", "thinking"),
+        state("t2", "replying"),
+        delta("t2", "two"),
+        audioStart("t2"),
+        audioStop("t2"),
+        state("t2", "done"),
+    ]);
+    assertEquals(frames, ["two"]);
+});
+
+Deno.test("a question is spoken after a newline and ends its stream", async () => {
+    const { synthesize, texts } = speech();
+    const { runner, sent } = setUp((confirm) => ({
+        stream: async function* (turn) {
+            yield "Let me check. ";
+
+            const approved = await confirm(
+                { turn_id: turn.turn_id, tool: "unlock", question: "Unlock?", input: {} },
+                turn.signal,
+            );
+
+            yield approved ? "Unlocked." : "Left it.";
+        },
+    }), { synthesize });
+
+    runner.text("open");
+    await until(() => sent.some((m) => m.type === "audio_stop"));
+
+    assertEquals(texts, ["Let me check. \nUnlock?"]);
+    assertEquals(sent.map((m) => m.type), [
+        "turn_state",
+        "turn_state",
+        "reply_delta",
+        "turn_state",
+        "confirmation_request",
+        "audio_start",
+        "audio_stop",
+    ]);
+
+    runner.answer("c1", true);
+    await until(() => finalState(sent, "t1") === "done");
+
+    assertEquals(texts, ["Let me check. \nUnlock?", "Unlocked."]);
+    assertEquals(sent.slice(-4), [
+        delta("t1", "Unlocked."),
+        audioStart("t1"),
+        audioStop("t1"),
+        state("t1", "done"),
+    ]);
+});
+
+Deno.test("an unclear answer asks the question again, and it is spoken again", async () => {
+    const { synthesize, texts } = speech();
+    const { runner, sent } = setUp(asking, { synthesize, ids: ["t1", "c1", "t2"] });
+
+    runner.text("open");
+    await until(() => texts.length === 1 && sent.some((m) => m.type === "audio_stop"));
+    runner.text("maybe");
+    await until(() =>
+        texts.length === 2 && sent.filter((m) => m.type === "audio_stop").length === 2
+    );
+
+    assertEquals(texts, ["\nUnlock?", "\nUnlock?"]);
+});
+
+Deno.test("a brain failure is spoken, and failed follows the audio", async () => {
+    const release = Promise.withResolvers<void>();
+    const { synthesize, texts } = speech([release.promise]);
+    const { runner, sent } = setUp(() => ({
+        stream: async function* () {
+            yield "Partial.";
+
+            throw new Error("secret");
+        },
+    }), { synthesize });
+
+    runner.text("hi");
+    await until(() => texts.length === 1);
+    await sleep(20);
+
+    assert(!sent.some((m) => m.type === "error"));
+
+    release.resolve();
+    await until(() => finalState(sent, "t1") === "failed");
+
+    assertEquals(texts, ["Partial.\nI couldn't answer that. Please try again."]);
+    assertEquals(sent.slice(-4).map((m) => m.type), [
+        "audio_start",
+        "audio_stop",
+        "error",
+        "turn_state",
+    ]);
+});
+
+Deno.test("a speech failure sends speech_unavailable and the turn still ends done", async () => {
+    const { runner, sent } = setUp(() => fakeBrain(() => ["Hello"]), {
+        synthesize: () => ({
+            [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new Error("down")) }),
+        }),
+    });
+
+    runner.text("hi");
+    await until(() => finalState(sent, "t1") === "done");
+
+    assertEquals(sent.map((m) => m.type === "error" ? m.code : m.type), [
+        "turn_state",
+        "turn_state",
+        "reply_delta",
+        "speech_unavailable",
+        "turn_state",
+    ]);
+});
+
+Deno.test("closing the session while speaking sends nothing more", async () => {
+    const release = Promise.withResolvers<void>();
+    const { synthesize, texts } = speech([release.promise]);
+    const { runner, sent } = setUp(() => fakeBrain(() => ["Hello"]), { synthesize });
+
+    runner.text("hi");
+    await until(() => texts.length === 1);
+    runner.close();
+    release.resolve();
+    await sleep(20);
+
+    assertEquals(sent.map((m) => m.type), ["turn_state", "turn_state", "reply_delta"]);
 });

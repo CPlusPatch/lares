@@ -1,7 +1,7 @@
 import { getLogger } from "@logtape/logtape";
 import { Command } from "@cliffy/command";
 import { loadConfig } from "../config/load.ts";
-import { createCore } from "../core.ts";
+import { type Core, createCore } from "../core.ts";
 import { endpointServer } from "../endpoint/server.ts";
 import { setUpLogging } from "../log.ts";
 import { startSpeech } from "../speech/services.ts";
@@ -17,16 +17,9 @@ export const serveCommand = new Command()
         await setUpLogging(config.log);
 
         const logger = getLogger(["lares", "cli"]);
-        const core = createCore({ config });
         const stop = stopSignals();
-
-        if (Object.keys(config.endpoint.devices).length === 0) {
-            logger.warning(
-                "No device is configured, so none can connect. Run `lares token <device>` and add the output to the config.",
-            );
-        }
-
         const speech = startSpeech(config.speech);
+        let core: Core | undefined;
         let closing = false;
 
         const watch = (kind: "stt" | "tts"): void => {
@@ -48,6 +41,14 @@ export const serveCommand = new Command()
         };
 
         try {
+            core = createCore({ config, tts: speech.tts });
+
+            if (Object.keys(config.endpoint.devices).length === 0) {
+                logger.warning(
+                    "No device is configured, so none can connect. Run `lares token <device>` and add the output to the config.",
+                );
+            }
+
             watch("stt");
             watch("tts");
 
@@ -57,7 +58,7 @@ export const serveCommand = new Command()
             closing = true;
 
             try {
-                core.close();
+                core?.close();
             } finally {
                 await speech.close();
                 stop.dispose();

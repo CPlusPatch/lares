@@ -13,8 +13,8 @@ through the [Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescrip
 models run as [Wyoming](https://github.com/OHF-Voice/wyoming) services in Python.
 
 For now you talk to it by text. It knows the time, does maths and keeps notes, and asks before
-saving or deleting one. Speech-to-text and text-to-speech work on their own, and the core can start
-them, but voice turns aren't wired up yet.
+saving or deleting one. Replies are spoken on endpoints with a speaker, if a text-to-speech service
+is configured. Voice input isn't wired up yet.
 
 To work on it, read [CONTRIBUTING.md](CONTRIBUTING.md).
 

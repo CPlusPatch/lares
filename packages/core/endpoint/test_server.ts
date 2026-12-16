@@ -2,6 +2,7 @@ import { Validator } from "@cfworker/json-schema";
 import { type CoreMessage, protocolVersion } from "@lares/protocol";
 import { assert } from "@std/assert";
 import committed from "../../protocol/schemas/endpoint_v1.json" with { type: "json" };
+import type { SpeechService } from "../speech/services.ts";
 import type { Brain } from "../brain/brain.ts";
 import { fakeBrain } from "../brain/fake.ts";
 import { type Config, loadConfig } from "../config/load.ts";
@@ -72,7 +73,12 @@ export const until = async (condition: () => boolean, timeoutMs = 2000): Promise
 
 /** A test client socket that records what the core sends. */
 export type Client = {
+    /** The JSON messages, in order. */
     messages: CoreMessage[];
+    /** The binary frames, in order. */
+    frames: Uint8Array[];
+    /** Every JSON message and binary frame, in the order they arrived. */
+    received: (CoreMessage | Uint8Array)[];
     closed: { code: number } | undefined;
     send: (message: unknown) => void;
     sendRaw: (data: string | Uint8Array<ArrayBuffer>) => void;
@@ -87,6 +93,7 @@ export type Client = {
 export const withServer = async (
     options: {
         brain?: (gateway: ToolGateway) => Brain;
+        tts?: SpeechService;
         helloTimeoutMs?: number;
         config?: Config;
     },
@@ -96,7 +103,11 @@ export const withServer = async (
         url: string,
     ) => Promise<void>,
 ): Promise<void> => {
-    const core = createCore({ config: options.config ?? config, brain: options.brain });
+    const core = createCore({
+        config: options.config ?? config,
+        brain: options.brain,
+        tts: options.tts,
+    });
     const server = endpointServer({ core, endpoint, helloTimeoutMs: options.helloTimeoutMs });
     const url = `ws://127.0.0.1:${server.addr.port}`;
     const sockets: WebSocket[] = [];
@@ -105,6 +116,8 @@ export const withServer = async (
         const socket = new WebSocket(url);
         const client: Client = {
             messages: [],
+            frames: [],
+            received: [],
             closed: undefined,
             send: (message) => socket.send(JSON.stringify(message)),
             sendRaw: (data) => socket.send(data),
@@ -117,7 +130,20 @@ export const withServer = async (
         };
 
         sockets.push(socket);
-        socket.addEventListener("message", (event) => client.messages.push(JSON.parse(event.data)));
+        socket.binaryType = "arraybuffer";
+        socket.addEventListener("message", (event) => {
+            if (typeof event.data === "string") {
+                const message = JSON.parse(event.data);
+
+                client.messages.push(message);
+                client.received.push(message);
+            } else {
+                const frame = new Uint8Array(event.data);
+
+                client.frames.push(frame);
+                client.received.push(frame);
+            }
+        });
         socket.addEventListener("close", (event) => client.closed = { code: event.code });
         await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
 
@@ -174,11 +200,16 @@ export const withE2eServer = async (
 /** Options for a server whose brain replies "Hello there.". */
 export const plain = { brain: () => fakeBrain(() => ["Hello ", "there."]) };
 
-/** Connects a client and waits for the welcome. */
-export const connectedClient = async (connect: () => Promise<Client>): Promise<Client> => {
+/** Connects a client, with a speaker if asked, and waits for the welcome. */
+export const connectedClient = async (
+    connect: () => Promise<Client>,
+    options: { speaker?: boolean } = {},
+): Promise<Client> => {
     const client = await connect();
 
-    client.send(helloMessage());
+    client.send(helloMessage({
+        capabilities: { ...capabilities, speaker: options.speaker ?? false },
+    }));
     await client.waitFor((messages) => messages.some((m) => m.type === "welcome"));
 
     return client;

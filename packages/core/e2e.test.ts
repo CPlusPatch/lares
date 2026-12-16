@@ -2,6 +2,7 @@ import type { CoreMessage } from "@lares/protocol";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fakeBrain } from "./brain/fake.ts";
 import { runChat } from "./cli/chat.ts";
+import { type Service, type Session, withService } from "./speech/test_service.ts";
 import {
     type Client,
     config,
@@ -137,6 +138,138 @@ Deno.test("text during a turn cancels it and starts a new one", async () => {
         assertEquals(finals.map(([state]) => state), ["cancelled", "done"]);
         assertEquals(finals[0][1], first.turn_id);
         assert(finals[1][1] !== first.turn_id);
+    });
+});
+
+const audioFormat = { rate: 22_050, width: 2, channels: 1 };
+
+/** Answers each synthesis with two audio chunks, `[1, 2]` and `[3, 4]`. */
+const speaks = async (session: Session): Promise<void> => {
+    await session.until("synthesize-stop");
+    await session.send(
+        { type: "audio-start", data: audioFormat },
+        { type: "audio-chunk", data: audioFormat, payload: new Uint8Array([1, 2]) },
+        { type: "audio-chunk", data: audioFormat, payload: new Uint8Array([3, 4]) },
+        { type: "audio-stop", data: {} },
+        { type: "synthesize-stopped", data: {} },
+    );
+    await session.drain();
+};
+
+const withTts = (
+    handler: (session: Session) => Promise<void>,
+    run: (service: Service, tts: { uri: string; ready: Promise<void> }) => Promise<void>,
+): Promise<void> =>
+    withService(
+        handler,
+        (service) => run(service, { uri: service.uri, ready: Promise.resolve() }),
+    );
+
+/** What a client received, in order, with each binary frame as "frame". */
+const order = (client: Client): string[] =>
+    client.received.map((m) =>
+        m instanceof Uint8Array ? "frame" : m.type === "turn_state" ? `state:${m.state}` : m.type
+    );
+
+Deno.test("a speaker endpoint gets the reply as audio_start, frames, audio_stop, then done", async () => {
+    await withTts(speaks, async (service, tts) => {
+        await withE2eServer({ ...plain, tts }, async (connect) => {
+            const client = await connectedClient(connect, { speaker: true });
+
+            client.send({ type: "text", text: "hi" });
+            await client.waitFor(isDone);
+
+            assertEquals(order(client), [
+                "welcome",
+                "state:thinking",
+                "state:replying",
+                "reply_delta",
+                "reply_delta",
+                "audio_start",
+                "frame",
+                "frame",
+                "audio_stop",
+                "state:done",
+            ]);
+            assertEquals(client.frames, [new Uint8Array([1, 2]), new Uint8Array([3, 4])]);
+            assertEquals(client.messages.find((m) => m.type === "audio_start")?.rate, 22_050);
+            assertEquals(
+                service.sessions[0].received.filter((e) => e.type === "synthesize-chunk").map((e) =>
+                    e.data.text
+                ),
+                ["Hello ", "there."],
+            );
+        });
+    });
+});
+
+Deno.test("an endpoint without a speaker gets no audio and the TTS gets no connection", async () => {
+    await withTts(speaks, async (service, tts) => {
+        await withE2eServer({ ...plain, tts }, async (connect) => {
+            const client = await connectedClient(connect);
+
+            client.send({ type: "text", text: "hi" });
+            await client.waitFor(isDone);
+
+            assertEquals(order(client), [
+                "welcome",
+                "state:thinking",
+                "state:replying",
+                "reply_delta",
+                "reply_delta",
+                "state:done",
+            ]);
+            assertEquals(service.sessions.length, 0);
+        });
+    });
+});
+
+Deno.test("a TTS that isn't ready yet gives speech_unavailable and the reply still finishes", async () => {
+    const tts = { uri: "tcp://127.0.0.1:1", ready: new Promise<void>(() => {}) };
+
+    await withE2eServer({ ...plain, tts }, async (connect) => {
+        const client = await connectedClient(connect, { speaker: true });
+
+        client.send({ type: "text", text: "hi" });
+        await client.waitFor(isDone);
+
+        const kinds = order(client);
+
+        assertEquals(kinds.filter((kind) => kind === "reply_delta").length, 2);
+        assertEquals(kinds.filter((kind) => kind === "error").length, 1);
+        assertEquals(kinds.at(-1), "state:done");
+        assertEquals(client.frames, []);
+        assertEquals(
+            client.messages.flatMap((m) => m.type === "error" ? [m.code] : []),
+            ["speech_unavailable"],
+        );
+    });
+});
+
+Deno.test("cancelling mid-speech closes the TTS connection and sends no audio", async () => {
+    let waiting = false;
+    let closed = false;
+
+    await withTts(async (session) => {
+        await session.until("synthesize-stop");
+        waiting = true;
+        await session.drain();
+        closed = true;
+    }, async (_service, tts) => {
+        await withE2eServer({ ...plain, tts }, async (connect) => {
+            const client = await connectedClient(connect, { speaker: true });
+
+            client.send({ type: "text", text: "hi" });
+            await until(() => waiting);
+            client.send({ type: "cancel" });
+            await client.waitFor((messages) =>
+                messages.some((m) => m.type === "turn_state" && m.state === "cancelled")
+            );
+            await until(() => closed);
+
+            assertEquals(order(client).slice(-1), ["state:cancelled"]);
+            assertEquals(client.frames, []);
+        });
     });
 });
 

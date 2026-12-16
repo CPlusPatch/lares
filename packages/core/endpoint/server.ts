@@ -103,7 +103,13 @@ const connect = (
         }
 
         const session_id = crypto.randomUUID();
-        connection = { phase: "ready", session: options.core.openSession(send) };
+        const sendAudio = capabilities.speaker
+            ? (audio: Uint8Array): void => {
+                if (socket.readyState === WebSocket.OPEN) socket.send(audio);
+            }
+            : undefined;
+
+        connection = { phase: "ready", session: options.core.openSession({ send, sendAudio }) };
         send({ type: "welcome", v: protocolVersion, session_id });
         logger.info("Device {device} connected as session {session_id}", {
             device,

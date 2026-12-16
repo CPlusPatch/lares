@@ -36,7 +36,7 @@ const until = async (condition: () => boolean): Promise<void> => {
 const ask = async (approved: boolean) => {
     const core = createCore({ config, brain: rememberBrain });
     const sent: CoreMessage[] = [];
-    const session = core.openSession((message) => sent.push(message));
+    const session = core.openSession({ send: (message) => sent.push(message) });
 
     session.text("remember milk");
     await until(() => sent.some((m) => m.type === "confirmation_request"));
@@ -78,7 +78,7 @@ Deno.test("a declined remember saves nothing and is audited", async () => {
 Deno.test("closing the core closes its open sessions", () => {
     const core = createCore({ config, brain: rememberBrain });
     const sent: CoreMessage[] = [];
-    const session = core.openSession((message) => sent.push(message));
+    const session = core.openSession({ send: (message) => sent.push(message) });
 
     core.close();
     session.text("hello");

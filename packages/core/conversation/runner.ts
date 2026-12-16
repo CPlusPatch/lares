@@ -1,6 +1,7 @@
 import { getLogger } from "@logtape/logtape";
 import type { CoreMessage } from "@lares/protocol";
 import type { Brain, BrainTier } from "../brain/brain.ts";
+import type { Voice } from "../speech/voice.ts";
 import type { Confirm } from "../tools/gateway.ts";
 import { type ConversationEvent, type Effect, idle, reduce } from "./reducer.ts";
 
@@ -20,19 +21,20 @@ export type ConversationSession = {
 
 /**
  * Runs a conversation: feeds events to the reducer and carries out its effects. `brain` gets the
- * `Confirm` that asks this conversation's user.
+ * `Confirm` that asks this conversation's user. `voice` makes the voice that speaks a turn's reply.
  */
 export const conversationRunner = (options: {
     send: (message: CoreMessage) => void;
     brain: (confirm: Confirm) => Brain;
     tier: BrainTier;
     confirmationTimeoutMs: number;
+    voice?: (turn: { turn_id: string; signal: AbortSignal }) => Voice;
     newId?: () => string;
     now?: () => Date;
 }): ConversationSession => {
     const newId = options.newId ?? (() => crypto.randomUUID());
     const now = options.now ?? (() => new Date());
-    const turns = new Map<string, AbortController>();
+    const turns = new Map<string, { controller: AbortController; voice?: Voice }>();
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const resolvers = new Map<string, (approved: boolean) => void>();
     const queue: ConversationEvent[] = [];
@@ -67,41 +69,68 @@ export const conversationRunner = (options: {
 
     const brain = options.brain(confirm);
 
-    const runTurn = async (turn_id: string, prompt: string, signal: AbortSignal): Promise<void> => {
+    const runTurn = async (
+        turn_id: string,
+        prompt: string,
+        signal: AbortSignal,
+        voice: Voice | undefined,
+    ): Promise<void> => {
         try {
             for await (
                 const text of brain.stream({ turn_id, prompt, tier: options.tier, signal })
             ) {
                 dispatch({ type: "brain_delta", turn_id, text });
             }
+
+            // `done` waits for the audio, so the turn stays `replying` meanwhile.
+            await voice?.finish();
             if (!signal.aborted) dispatch({ type: "brain_done", turn_id });
         } catch (error) {
             // The reducer already reported a cancelled turn.
             if (signal.aborted) return;
 
             logger.error("Turn {turn_id} failed: {error}", { turn_id, error });
-            dispatch({
-                type: "brain_failed",
-                turn_id,
-                message: "I couldn't answer that. Please try again.",
-            });
+
+            const message = "I couldn't answer that. Please try again.";
+
+            voice?.say(`\n${message}`);
+            await voice?.finish();
+            if (!signal.aborted) dispatch({ type: "brain_failed", turn_id, message });
         } finally {
             // Rejects confirmations still pending; every dispatch above is guarded by `signal.aborted`.
-            turns.get(turn_id)?.abort(new Error("Turn ended"));
+            turns.get(turn_id)?.controller.abort(new Error("Turn ended"));
             turns.delete(turn_id);
         }
+    };
+
+    const speak = (message: CoreMessage): void => {
+        if (message.type !== "reply_delta" && message.type !== "confirmation_request") return;
+
+        const voice = turns.get(message.turn_id)?.voice;
+
+        if (message.type === "reply_delta") return voice?.say(message.text);
+
+        // The question ends the stream, so an endpoint knows from `audio_stop` when to listen.
+        voice?.say(`\n${message.question}`);
+        voice?.endStream();
     };
 
     const execute = (effect: Effect): void => {
         switch (effect.type) {
             case "send":
                 options.send(effect.message);
+                speak(effect.message);
                 break;
 
             case "start_brain": {
                 const controller = new AbortController();
-                turns.set(effect.turn_id, controller);
-                runTurn(effect.turn_id, effect.prompt, controller.signal).catch((error) =>
+                const voice = options.voice?.({
+                    turn_id: effect.turn_id,
+                    signal: controller.signal,
+                });
+
+                turns.set(effect.turn_id, { controller, voice });
+                runTurn(effect.turn_id, effect.prompt, controller.signal, voice).catch((error) =>
                     logger.error("Turn {turn_id} broke: {error}", {
                         turn_id: effect.turn_id,
                         error,
@@ -111,7 +140,7 @@ export const conversationRunner = (options: {
             }
 
             case "abort_turn":
-                turns.get(effect.turn_id)?.abort(new Error("Turn cancelled"));
+                turns.get(effect.turn_id)?.controller.abort(new Error("Turn cancelled"));
                 break;
 
             case "resolve_confirmation":
@@ -186,7 +215,7 @@ export const conversationRunner = (options: {
             for (const timer of timers.values()) clearTimeout(timer);
             timers.clear();
 
-            for (const controller of turns.values()) controller.abort(new Error("Session closed"));
+            for (const turn of turns.values()) turn.controller.abort(new Error("Session closed"));
         },
     };
 };
