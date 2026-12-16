@@ -92,7 +92,7 @@ Deno.test("a plain turn streams thinking, the reply and done", async () => {
     });
 });
 
-Deno.test("bad JSON, a binary frame and a second hello get bad_message and the connection stays", async () => {
+Deno.test("bad JSON, a binary frame, a second hello and a wake get bad_message and the connection stays", async () => {
     await withServer(plain, async (connect) => {
         const client = await connectedClient(connect);
 
@@ -100,9 +100,11 @@ Deno.test("bad JSON, a binary frame and a second hello get bad_message and the c
         client.sendRaw(new Uint8Array([1, 2, 3]));
         client.send({ type: "text" });
         client.send(helloMessage());
-        await client.waitFor((messages) => messages.length === 5);
+        client.send({ type: "wake", pre_roll_ms: 250 });
+        await client.waitFor((messages) => messages.length === 6);
 
         assertEquals(client.messages.slice(1).map((m) => m.type === "error" && m.code), [
+            "bad_message",
             "bad_message",
             "bad_message",
             "bad_message",

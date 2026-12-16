@@ -19,6 +19,9 @@ const endpointExamples: Record<string, unknown> = {
     text: { type: "text", text: "turn on the lights" },
     confirmation_answer: { type: "confirmation_answer", confirmation_id: "c1", approved: true },
     cancel: { type: "cancel", turn_id: "t1" },
+    wake: { type: "wake", pre_roll_ms: 300, wake_word: "hey_lares" },
+    "wake follow-up": { type: "wake", pre_roll_ms: 0 },
+    utterance_end: { type: "utterance_end" },
 };
 
 const coreExamples: Record<string, unknown> = {
@@ -33,6 +36,10 @@ const coreExamples: Record<string, unknown> = {
         expires_at: "2026-01-01T12:00:00Z",
     },
     error: { type: "error", code: "bad_message", message: "Unknown type", turn_id: "t1" },
+    transcript: { type: "transcript", turn_id: "t1", text: "turn on the lights" },
+    "transcript of nothing": { type: "transcript", turn_id: "t1", text: "" },
+    audio_start: { type: "audio_start", turn_id: "t1", rate: 22_050 },
+    audio_stop: { type: "audio_stop", turn_id: "t1" },
 };
 
 type Direction = { schema: z.ZodType; def: string; examples: Record<string, unknown> };
@@ -80,6 +87,11 @@ const invalid: [string, string, unknown][] = [
         "core",
         { ...coreExamples.confirmation_request as object, expires_at: "tomorrow" },
     ],
+    ["wake with negative pre_roll_ms", "endpoint", { type: "wake", pre_roll_ms: -1 }],
+    ["wake with fractional pre_roll_ms", "endpoint", { type: "wake", pre_roll_ms: 1.5 }],
+    ["audio_start with rate 0", "core", { type: "audio_start", turn_id: "t1", rate: 0 }],
+    ["utterance_end with extra key", "endpoint", { type: "utterance_end", extra: 1 }],
+    ["audio_stop without turn_id", "core", { type: "audio_stop" }],
 ];
 
 for (const [label, name, example] of invalid) {

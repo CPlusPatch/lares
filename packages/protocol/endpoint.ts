@@ -1,7 +1,19 @@
+/**
+ * @module
+ * Binary WebSocket frames carry raw PCM with no header: after `wake` (endpoint to core) or
+ * `audio_start` (core to endpoint) until the stream ends. One stream per direction per connection.
+ */
+
 import { z } from "zod";
 
 /** The endpoint protocol version, sent in `hello` and `welcome`. */
 export const protocolVersion = 1;
+
+/** Upstream audio, from `wake` to `utterance_end`: 16 kHz mono s16le PCM. */
+export const upstreamAudio = { rate: 16_000, width: 2, channels: 1 } as const;
+
+/** Downstream audio: mono s16le PCM at the rate in `audio_start`. */
+export const downstreamAudio = { width: 2, channels: 1 } as const;
 
 const id = z.string().min(1);
 
@@ -52,12 +64,28 @@ export const cancel = z.strictObject({
 });
 export type Cancel = z.infer<typeof cancel>;
 
+/** Opens an utterance. Audio frames follow, pre-roll first; `wake_word` is omitted for a follow-up. */
+export const wake = z.strictObject({
+    type: z.literal("wake"),
+    pre_roll_ms: z.number().int().nonnegative(),
+    wake_word: z.string().min(1).optional(),
+});
+export type Wake = z.infer<typeof wake>;
+
+/** Ends the open utterance, because the endpoint's VAD heard silence. */
+export const utteranceEnd = z.strictObject({
+    type: z.literal("utterance_end"),
+});
+export type UtteranceEnd = z.infer<typeof utteranceEnd>;
+
 /** Every message an endpoint sends to the core. */
 export const endpointMessage = z.discriminatedUnion("type", [
     hello,
     text,
     confirmationAnswer,
     cancel,
+    wake,
+    utteranceEnd,
 ]);
 export type EndpointMessage = z.infer<typeof endpointMessage>;
 
@@ -126,6 +154,29 @@ export const errorMessage = z.strictObject({
 });
 export type ErrorMessage = z.infer<typeof errorMessage>;
 
+/** What the core heard in the turn's utterance. Empty when nothing was heard. */
+export const transcript = z.strictObject({
+    type: z.literal("transcript"),
+    turn_id: id,
+    text: z.string(),
+});
+export type Transcript = z.infer<typeof transcript>;
+
+/** The binary frames that follow are the turn's reply audio at `rate` Hz. */
+export const audioStart = z.strictObject({
+    type: z.literal("audio_start"),
+    turn_id: id,
+    rate: z.number().int().positive(),
+});
+export type AudioStart = z.infer<typeof audioStart>;
+
+/** The reply audio is complete. */
+export const audioStop = z.strictObject({
+    type: z.literal("audio_stop"),
+    turn_id: id,
+});
+export type AudioStop = z.infer<typeof audioStop>;
+
 /** Every message the core sends to an endpoint. */
 export const coreMessage = z.discriminatedUnion("type", [
     welcome,
@@ -133,5 +184,8 @@ export const coreMessage = z.discriminatedUnion("type", [
     replyDelta,
     confirmationRequest,
     errorMessage,
+    transcript,
+    audioStart,
+    audioStop,
 ]);
 export type CoreMessage = z.infer<typeof coreMessage>;

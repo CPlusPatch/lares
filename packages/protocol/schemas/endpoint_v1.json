@@ -2,6 +2,7 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://lares.invalid/schemas/endpoint_v1.json",
     "title": "Lares endpoint protocol v1",
+    "description": "Binary WebSocket frames carry raw PCM with no header, which JSON Schema can't describe. Endpoint to core, from `wake` to `utterance_end`: 16 kHz mono s16le PCM. Core to endpoint, after `audio_start`: mono s16le PCM at its `rate`. One stream per direction per connection.",
     "$defs": {
         "endpoint_message": {
             "oneOf": [
@@ -121,6 +122,42 @@
                         "turn_id": {
                             "type": "string",
                             "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "wake"
+                        },
+                        "pre_roll_ms": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                        },
+                        "wake_word": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "pre_roll_ms"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "utterance_end"
                         }
                     },
                     "required": [
@@ -272,6 +309,70 @@
                         "type",
                         "code",
                         "message"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "transcript"
+                        },
+                        "turn_id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "text": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "turn_id",
+                        "text"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "audio_start"
+                        },
+                        "turn_id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "rate": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "turn_id",
+                        "rate"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "audio_stop"
+                        },
+                        "turn_id": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "turn_id"
                     ],
                     "additionalProperties": false
                 }

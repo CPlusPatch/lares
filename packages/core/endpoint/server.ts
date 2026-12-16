@@ -126,6 +126,9 @@ const connect = (
                 return session.cancel(message.turn_id);
             case "hello":
                 return sendError("bad_message", "Already connected.");
+            case "wake":
+            case "utterance_end":
+                return sendError("bad_message", "Voice input isn't supported yet.");
         }
     };
 
