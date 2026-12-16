@@ -1,11 +1,31 @@
 # Lares
 
-A voice assistant for the house. The core is written in TypeScript and runs on Deno, Claude does the
-thinking through the Agent SDK, and the speech models run as separate Python services.
+[![License badge][]][License] [![Deno badge][]][Deno] [![Python badge][]][Python]
+[![Nix badge][]][Nix]
 
-Right now you can only talk to it by text, using `lares chat`. It knows the time, can do maths and
-keeps notes, and it asks before saving or deleting one. Voice is being built: speech-to-text and
-text-to-speech work on their own, but the core doesn't call them yet.
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img align="right" src="assets/logo-light.svg" alt="Lares logo: a house with sound bars" height="150">
+</picture>
+
+Lares is a voice assistant for the house. The core runs on [Deno][Deno], Claude does the thinking
+through the [Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript), and the speech
+models run as [Wyoming](https://github.com/OHF-Voice/wyoming) services in Python.
+
+For now you talk to it by text. It knows the time, does maths and keeps notes, and asks before
+saving or deleting one. Speech-to-text and text-to-speech work on their own but aren't wired into
+the core yet.
+
+To work on it, read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+[License badge]: https://img.shields.io/badge/license-AGPL--3.0--or--later-4F7A5C
+[License]: LICENSE
+[Deno badge]: https://img.shields.io/badge/Deno-2.9-4F7A5C?logo=deno
+[Deno]: https://deno.com
+[Python badge]: https://img.shields.io/badge/Python-3.12-4F7A5C?logo=python&logoColor=white
+[Python]: https://www.python.org
+[Nix badge]: https://img.shields.io/badge/Nix-flake-4F7A5C?logo=nixos&logoColor=white
+[Nix]: https://nixos.org
 
 ## Running it
 
@@ -36,8 +56,8 @@ non work too). Ctrl+C stops the current reply, or quits if there isn't one.
 
 ## Speech services
 
-The speech services speak [Wyoming](https://github.com/OHF-Voice/wyoming), so Home Assistant or any
-other Wyoming client can use them too. Run them from inside `nix develop`:
+Home Assistant or any other Wyoming client can use the speech services too. Run them from inside
+`nix develop`:
 
 ```sh
 uv run lares-speech stt   # Parakeet TDT 0.6B v3, on tcp://127.0.0.1:10300
@@ -62,8 +82,6 @@ options.
 | `python/lares_wake_train` | Wake word training (empty for now)       |
 | `lint/`                   | Extra lint rules                         |
 | `nix/`                    | Dev shell, vendored dependencies, checks |
-
-If you want to work on it, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
