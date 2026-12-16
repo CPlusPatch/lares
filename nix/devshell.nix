@@ -1,4 +1,6 @@
 {
+  lib,
+  stdenv,
   mkShellNoCC,
   deno,
   nixfmt,
@@ -20,6 +22,9 @@ mkShellNoCC {
   # uv manages .venv from uv.lock; Nix provides the interpreter.
   env.UV_PYTHON = python312.interpreter;
   env.UV_PYTHON_DOWNLOADS = "never";
+
+  # Wheels with native code, like sherpa-onnx, link against libstdc++.
+  env.LD_LIBRARY_PATH = lib.makeLibraryPath [ stdenv.cc.cc.lib ];
 
   shellHook = ''
     unset PYTHONPATH

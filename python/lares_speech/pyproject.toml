@@ -4,6 +4,8 @@ version = "0.0.0"
 description = "Wyoming services for speech-to-text, text-to-speech, turn detection and speaker identification."
 requires-python = ">=3.12"
 dependencies = [
+    "numpy>=2",
+    "sherpa-onnx>=2.0.4",
     "wyoming>=1.12.0",
 ]
 

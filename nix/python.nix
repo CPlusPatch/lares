@@ -1,5 +1,7 @@
 {
   lib,
+  stdenv,
+  autoPatchelfHook,
   python312,
   callPackage,
   pyproject-nix,
@@ -24,8 +26,25 @@ let
     lib.composeManyExtensions [
       pyproject-build-systems.overlays.wheel
       (workspace.mkPyprojectOverlay { sourcePreference = "wheel"; })
+      sherpaOverlay
     ]
   );
+
+  # sherpa-onnx's wheels need libstdc++, and `_sherpa_onnx` finds `libonnxruntime` from the
+  # separate core wheel through `$ORIGIN`, which Nix's split store paths break.
+  sherpaOverlay = final: prev: {
+    sherpa-onnx-core = prev.sherpa-onnx-core.overrideAttrs (old: {
+      nativeBuildInputs = old.nativeBuildInputs ++ [ autoPatchelfHook ];
+      buildInputs = (old.buildInputs or [ ]) ++ [ stdenv.cc.cc.lib ];
+    });
+    sherpa-onnx = prev.sherpa-onnx.overrideAttrs (old: {
+      nativeBuildInputs = old.nativeBuildInputs ++ [ autoPatchelfHook ];
+      buildInputs = (old.buildInputs or [ ]) ++ [ stdenv.cc.cc.lib ];
+      preFixup = ''
+        addAutoPatchelfSearchPath ${final.sherpa-onnx-core}/${python312.sitePackages}/sherpa_onnx/lib
+      '';
+    });
+  };
 in
 # Workspace members, installed non-editable, plus the dev group.
 (pythonSet.mkVirtualEnv "lares-python-env" workspace.deps.all).overrideAttrs (old: {
