@@ -26,7 +26,7 @@ runCommand "lares-deno-deps"
     ];
     outputHashMode = "recursive";
     passthru = { inherit src; };
-    outputHash = "sha256-YbGVAROCdVxs12IngByYTwMBqk98bHsTlT/3VMGlAaY=";
+    outputHash = "sha256-8k03tzoXmL4i66EDnjtAIz9L1k59R+mbCZaS+kaKdlA=";
   }
   ''
     export DENO_DIR="$TMPDIR/deno" DENO_NO_UPDATE_CHECK=1

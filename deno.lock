@@ -4,7 +4,9 @@
     "jsr:@logtape/logtape@2.4.3": "2.4.3",
     "jsr:@std/assert@1.0.19": "1.0.19",
     "jsr:@std/internal@^1.0.12": "1.0.14",
-    "npm:@anthropic-ai/claude-agent-sdk@0.3.347": "0.3.347_@anthropic-ai+sdk@1.21.0_@modelcontextprotocol+sdk@1.32.2_zod@4.6.7"
+    "npm:@anthropic-ai/claude-agent-sdk@0.3.347": "0.3.347_zod@4.6.7_@cfworker+json-schema@4.1.8",
+    "npm:@cfworker/json-schema@4.1.8": "4.1.8",
+    "npm:zod@4.6.7": "4.6.7"
   },
   "jsr": {
     "@logtape/logtape@2.4.3": {
@@ -61,7 +63,7 @@
       "os": ["win32"],
       "cpu": ["x64"]
     },
-    "@anthropic-ai/claude-agent-sdk@0.3.347_@anthropic-ai+sdk@1.21.0_@modelcontextprotocol+sdk@1.32.2_zod@4.6.7": {
+    "@anthropic-ai/claude-agent-sdk@0.3.347_zod@4.6.7_@cfworker+json-schema@4.1.8": {
       "integrity": "sha512-EaFgkFe2yIOnDzmDGwBe0CCRvssdMRg2z674/R1H/iHED3yjXQ16rnIR3IX/ReyhRnIGTzHWkJDdwweiuuIAAw==",
       "dependencies": [
         "@anthropic-ai/sdk",
@@ -95,15 +97,19 @@
     "@babel/runtime@7.29.19": {
       "integrity": "sha512-+JezpAGYSxs8/Yd+4fNxF/LkLzqd/YXn6RGpTsU4peX1EhXkUUYJ/A4fgEDh74BRCaznV/1jaN7ovUS+xN/Hbg=="
     },
+    "@cfworker/json-schema@4.1.8": {
+      "integrity": "sha512-VwbbNDbsYFimYnp9xSdm37HwWj8EAomlWWdPB37wzxUF6CREMB5jXvJB2+/EwLiOVmbyotefzWekLWCwVhMM8Q=="
+    },
     "@hono/node-server@2.1.13_hono@4.13.27": {
       "integrity": "sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==",
       "dependencies": [
         "hono"
       ]
     },
-    "@modelcontextprotocol/sdk@1.32.2_zod@4.6.7": {
+    "@modelcontextprotocol/sdk@1.32.2_@cfworker+json-schema@4.1.8_zod@4.6.7": {
       "integrity": "sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw==",
       "dependencies": [
+        "@cfworker/json-schema",
         "@hono/node-server",
         "ajv",
         "ajv-formats",
@@ -121,6 +127,9 @@
         "raw-body",
         "zod",
         "zod-to-json-schema"
+      ],
+      "optionalPeers": [
+        "@cfworker/json-schema"
       ]
     },
     "@opentelemetry/api@1.10.0": {
@@ -645,7 +654,9 @@
     "dependencies": [
       "jsr:@logtape/logtape@2.4.3",
       "jsr:@std/assert@1.0.19",
-      "npm:@anthropic-ai/claude-agent-sdk@0.3.347"
+      "npm:@anthropic-ai/claude-agent-sdk@0.3.347",
+      "npm:@cfworker/json-schema@4.1.8",
+      "npm:zod@4.6.7"
     ]
   }
 }
