@@ -99,6 +99,27 @@ Deno.test("a full text turn goes thinking, replying, idle", () => {
     ]]);
 });
 
+Deno.test("brain_done with ends_conversation sends it with done", () => {
+    const result = run([
+        start,
+        { type: "brain_done", turn_id: "t1", ends_conversation: true },
+    ]);
+
+    assertEquals(result[1].at(-1), {
+        type: "send",
+        message: { type: "turn_state", turn_id: "t1", state: "done", ends_conversation: true },
+    });
+});
+
+Deno.test("brain_done with ends_conversation false leaves the key out", () => {
+    const result = run([
+        start,
+        { type: "brain_done", turn_id: "t1", ends_conversation: false },
+    ]);
+
+    assertEquals(result[1].at(-1), sendState("t1", "done"));
+});
+
 Deno.test("a confirmation pauses the turn and approving resumes it", () => {
     const result = run([
         need(c1),

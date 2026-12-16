@@ -6,7 +6,7 @@ import { toolGateway } from "./gateway.ts";
 import { maxPinned, maxPinnedLength, memoryTools } from "./memory.ts";
 import type { Tool } from "./tool.ts";
 
-const ctx = { signal: new AbortController().signal };
+const ctx = { signal: new AbortController().signal, turn_id: "t1" };
 
 const setup = () => {
     const notes = noteStore(openDatabase(":memory:"), {

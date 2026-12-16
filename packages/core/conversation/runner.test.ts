@@ -53,7 +53,7 @@ const speech = (gates: (Promise<void> | undefined)[] = []) => {
 };
 
 const setUp = (
-    brain: (confirm: Confirm) => Brain,
+    brain: (confirm: Confirm, endConversation: (turn_id: string) => void) => Brain,
     options: { timeoutMs?: number; ids?: string[]; synthesize?: Synthesize } = {},
 ) => {
     const sent: CoreMessage[] = [];
@@ -126,6 +126,47 @@ Deno.test("a plain turn goes thinking, replying, deltas, done", async () => {
         delta("t1", "world"),
         state("t1", "done"),
     ]);
+});
+
+Deno.test("a marked turn ends with the flag and the next turn does not", async () => {
+    const { runner, sent } = setUp(
+        (_confirm, end) => ({
+            stream: async function* (turn) {
+                if (turn.prompt === "bye") end(turn.turn_id);
+
+                yield "ok";
+            },
+        }),
+        { ids: ["t1", "t2"] },
+    );
+
+    runner.text("bye");
+    await until(() => sent.some((m) => m.type === "turn_state" && m.state === "done"));
+    runner.text("again");
+    await until(() =>
+        sent.filter((m) => m.type === "turn_state" && m.state === "done").length === 2
+    );
+
+    assertEquals(sent.filter((m) => m.type === "turn_state" && m.state === "done"), [
+        { type: "turn_state", turn_id: "t1", state: "done", ends_conversation: true },
+        state("t2", "done"),
+    ]);
+});
+
+Deno.test("a failed turn never carries the flag", async () => {
+    const { runner, sent } = setUp((_confirm, end) => ({
+        // deno-lint-ignore require-yield
+        stream: async function* (turn) {
+            end(turn.turn_id);
+
+            throw new Error("boom");
+        },
+    }));
+
+    runner.text("bye");
+    await until(() => sent.some((m) => m.type === "turn_state" && m.state === "failed"));
+
+    assertEquals(sent.some((m) => m.type === "turn_state" && "ends_conversation" in m), false);
 });
 
 Deno.test("cancelling mid-reply sends cancelled and nothing after it", async () => {

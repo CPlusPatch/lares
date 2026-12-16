@@ -67,6 +67,7 @@ text = "Good evening, how are you?"
 [[cases]]
 wav = "thanks-wake.wav"
 text = "Thank you very much."
+tools = [{ name = "end_conversation", verdict = "allow" }]
 
 [[cases]]
 wav = "long.wav"

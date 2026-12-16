@@ -33,6 +33,16 @@ const rememberBrain = (gateway: ToolGateway): Brain => ({
     },
 });
 
+/** Ends the conversation through the gateway, then says goodbye. */
+const goodbyeBrain = (gateway: ToolGateway): Brain => ({
+    stream: async function* (turn) {
+        const context = { turn_id: turn.turn_id, signal: turn.signal };
+        const result = await gateway.call("end_conversation", {}, context);
+
+        yield result.ok ? "Of course." : result.error;
+    },
+});
+
 const until = async (condition: () => boolean): Promise<void> => {
     for (let i = 0; i < 1000 && !condition(); i++) {
         await new Promise((resolve) => setTimeout(resolve, 2));
@@ -80,6 +90,19 @@ Deno.test("a declined remember saves nothing and is audited", async () => {
     assertEquals(rows.length, 1);
     assertEquals(rows[0].outcome, "declined");
     assertEquals(rows[0].approved, false);
+});
+
+Deno.test("end_conversation marks the turn's done message", async () => {
+    const core = createCore({ config, brain: goodbyeBrain });
+    const sent: CoreMessage[] = [];
+    const session = core.openSession({ device: "kitchen", send: (message) => sent.push(message) });
+
+    session.text("thanks, that's all");
+    await until(() => sent.some((m) => m.type === "turn_state" && m.state === "done"));
+    await core.close();
+
+    const done = sent.find((m) => m.type === "turn_state" && m.state === "done");
+    assertEquals(done?.type === "turn_state" && done.ends_conversation, true);
 });
 
 Deno.test("closing the core closes its open sessions", async () => {

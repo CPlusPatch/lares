@@ -22,7 +22,7 @@ export type ConversationEvent =
     | { type: "transcript"; turn_id: string; text: string; confirmation_id?: string }
     | { type: "transcription_failed"; turn_id: string; message: string; confirmation_id?: string }
     | { type: "brain_delta"; turn_id: string; text: string }
-    | { type: "brain_done"; turn_id: string }
+    | { type: "brain_done"; turn_id: string; ends_conversation?: boolean }
     | { type: "brain_failed"; turn_id: string; message: string }
     | {
         type: "confirmation_needed";
@@ -202,9 +202,24 @@ const onDelta = (state: ActiveState, text: string): Result => {
     ];
 };
 
-const onDone = (state: ConversationState, turn_id: string): Result => [
+const onDone = (
+    state: ConversationState,
+    turn_id: string,
+    ends_conversation: boolean | undefined,
+): Result => [
     idle,
-    [...clearTimers(state), sendState(turn_id, "done")],
+    [
+        ...clearTimers(state),
+        {
+            type: "send",
+            message: {
+                type: "turn_state",
+                turn_id,
+                state: "done",
+                ...(ends_conversation ? { ends_conversation: true as const } : {}),
+            },
+        },
+    ],
 ];
 
 const onFailed = (state: ConversationState, turn_id: string, message: string): Result => [
@@ -299,7 +314,7 @@ export const reduce = (state: ConversationState, event: ConversationEvent): Resu
         case "brain_delta":
             return onDelta(state, event.text);
         case "brain_done":
-            return onDone(state, state.turn_id);
+            return onDone(state, state.turn_id, event.ends_conversation);
         case "brain_failed":
             return onFailed(state, state.turn_id, event.message);
         case "confirmation_needed":

@@ -17,6 +17,7 @@ import { noteStore } from "./store/notes.ts";
 import { sqliteAudit } from "./store/audit.ts";
 import type { AuditEntry } from "./tools/audit.ts";
 import { calculatorTool } from "./tools/calculator.ts";
+import { endConversationTool } from "./tools/end_conversation.ts";
 import { type ToolGateway, toolGateway } from "./tools/gateway.ts";
 import { memoryTools } from "./tools/memory.ts";
 import { timeTool } from "./tools/time.ts";
@@ -128,10 +129,10 @@ export const createCore = (
                     ? ({ turn_id, signal }) =>
                         turnVoice({ turn_id, signal, send, sendAudio, synthesize: speak(tts) })
                     : undefined,
-                brain: (confirm) =>
+                brain: (confirm, endConversation) =>
                     makeBrain(
                         toolGateway({
-                            sources: [tools],
+                            sources: [tools, [endConversationTool(endConversation)]],
                             policy: config.policy,
                             audit,
                             confirm,

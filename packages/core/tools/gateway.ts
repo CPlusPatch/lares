@@ -52,7 +52,7 @@ export const toolGateway = (options: {
     const byName = new Map<string, Tool>();
 
     for (const tool of options.sources.flat()) {
-        const { input: _input, run: _run, question: _question, ...manifest } = tool;
+        const { input: _input, run: _run, question: _question, final: _final, ...manifest } = tool;
         const checked = toolManifest.safeParse(manifest);
         if (!checked.success) {
             throw new Error(`Invalid tool ${tool.name}: ${z.prettifyError(checked.error)}`);
@@ -125,7 +125,9 @@ export const toolGateway = (options: {
         try {
             signal.throwIfAborted();
 
-            const running = Promise.try(() => tool.run(input, { signal }));
+            const running = Promise.try(() =>
+                tool.run(input, { signal, turn_id: context.turn_id })
+            );
             // A late rejection after a timeout or abort has nobody left to report to.
             running.catch(() => {});
 

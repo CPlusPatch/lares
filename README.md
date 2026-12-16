@@ -156,6 +156,8 @@ The first run downloads the wake word and voice activity models (about 6 MB) to
 - After a reply, it listens for a follow-up without the wake word: 4 seconds after a statement and 6
   after a question or a confirmation. When nothing is said, it plays a closing chime and goes back
   to waiting for the wake word.
+- When you say thanks or that you're done, it replies and stops listening without waiting for a
+  follow-up.
 - The wake word interrupts Lares while it thinks or speaks.
 - Before a web search or page fetch, it says a short line like "One moment."
 - If a reply takes more than 3 seconds, a quiet tick every 3 seconds tells you it's still working.

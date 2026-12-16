@@ -1,6 +1,7 @@
 import type {
     CanUseTool,
     createSdkMcpServer,
+    HookCallback,
     query,
     SDKMessage,
     tool,
@@ -156,11 +157,14 @@ export const agentSdkBrain = (
                 return { behavior: "deny", message: `The permission check for ${name} failed` };
             }
         };
+        // Without this, the model is called once more after the tool and repeats its words.
+        const stopOnceSaid: HookCallback = () => Promise.resolve({ continue: !said });
         const model = models[turn.tier];
         const controller = new AbortController();
         let response: ReturnType<typeof query> | undefined;
         let timer: ReturnType<typeof setTimeout> | undefined;
         let count = 0;
+        let said = false;
         const started = Date.now();
 
         // Interrupting ends the turn quickly and keeps the partial reply, which aborting loses.
@@ -188,6 +192,12 @@ export const agentSdkBrain = (
                     tools,
                     permissionMode: "default",
                     canUseTool,
+                    hooks: {
+                        PostToolUse: gateway.tools.filter((t) => t.final).map((t) => ({
+                            matcher: `mcp__${serverName}__${t.name}`,
+                            hooks: [stopOnceSaid],
+                        })),
+                    },
                     // Claude Code adds the working directory and its auto memory to the context.
                     cwd: "/",
                     // 100k tokens is the smallest window, and the point where Haiku gets dearer.
@@ -202,6 +212,7 @@ export const agentSdkBrain = (
 
             for await (const delta of textDeltas(response, turn.signal)) {
                 count++;
+                said ||= delta.trim() !== "";
                 yield delta;
             }
         } finally {

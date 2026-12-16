@@ -1,7 +1,7 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { timeTool } from "./time.ts";
 
-const ctx = { signal: new AbortController().signal };
+const ctx = { signal: new AbortController().signal, turn_id: "t1" };
 const now = () => new Date("2026-12-16T13:05:00Z");
 
 Deno.test("time formats the instant in the default zone", async () => {

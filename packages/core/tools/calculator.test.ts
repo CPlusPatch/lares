@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { calculatorTool } from "./calculator.ts";
 
-const ctx = { signal: new AbortController().signal };
+const ctx = { signal: new AbortController().signal, turn_id: "t1" };
 const calc = calculatorTool();
 const run = (expression: string) => calc.run({ expression }, ctx);
 const rejects = (expression: string) => assertRejects(() => Promise.try(() => run(expression)));

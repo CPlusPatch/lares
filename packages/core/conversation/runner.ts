@@ -32,12 +32,13 @@ export type ConversationSession = {
 
 /**
  * Runs a conversation: feeds events to the reducer and carries out its effects. `brain` gets the
- * `Confirm` that asks this conversation's user. `voice` makes the voice that speaks a turn's reply.
- * `transcribe` turns an utterance into text.
+ * `Confirm` that asks this conversation's user, and an `endConversation` that marks a turn so its
+ * `done` tells the endpoint not to listen for a follow-up. `voice` makes the voice that speaks a
+ * turn's reply. `transcribe` turns an utterance into text.
  */
 export const conversationRunner = (options: {
     send: (message: CoreMessage) => void;
-    brain: (confirm: Confirm) => Brain;
+    brain: (confirm: Confirm, endConversation: (turn_id: string) => void) => Brain;
     tier: BrainTier;
     transcribe: Transcribe;
     confirmationTimeoutMs: number;
@@ -47,7 +48,7 @@ export const conversationRunner = (options: {
 }): ConversationSession => {
     const newId = options.newId ?? (() => crypto.randomUUID());
     const now = options.now ?? (() => new Date());
-    const turns = new Map<string, { controller: AbortController; voice?: Voice }>();
+    const turns = new Map<string, { controller: AbortController; voice?: Voice; ends?: boolean }>();
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const resolvers = new Map<string, (approved: boolean) => void>();
     const queue: ConversationEvent[] = [];
@@ -81,7 +82,13 @@ export const conversationRunner = (options: {
             });
         });
 
-    const brain = options.brain(confirm);
+    const endConversation = (turn_id: string) => {
+        const turn = turns.get(turn_id);
+
+        if (turn) turn.ends = true;
+    };
+
+    const brain = options.brain(confirm, endConversation);
     const acknowledgement = acknowledgements();
 
     const utterance = utterances({
@@ -137,7 +144,13 @@ export const conversationRunner = (options: {
 
             // `done` waits for the audio, so the turn stays `replying` meanwhile.
             await voice?.finish();
-            if (!signal.aborted) dispatch({ type: "brain_done", turn_id });
+            if (!signal.aborted) {
+                dispatch({
+                    type: "brain_done",
+                    turn_id,
+                    ends_conversation: turns.get(turn_id)?.ends,
+                });
+            }
         } catch (error) {
             // The reducer already reported a cancelled turn.
             if (signal.aborted) return;
