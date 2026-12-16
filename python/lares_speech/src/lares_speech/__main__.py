@@ -7,10 +7,18 @@ import sys
 from functools import partial
 from pathlib import Path
 
+from lares_speech.idle import IdleModel
 from lares_speech.info import stt_info, tts_info
-from lares_speech.models import PARAKEET_V3, ModelError, default_cache_dir, ensure_model
-from lares_speech.server import InfoHandler, serve
-from lares_speech.stt import IdleModel, SherpaRecognizer, SttHandler
+from lares_speech.models import (
+    JARVIS_HIGH,
+    PARAKEET_V3,
+    ModelError,
+    default_cache_dir,
+    ensure_model,
+)
+from lares_speech.server import serve
+from lares_speech.stt import SherpaRecognizer, SttHandler
+from lares_speech.tts import PiperSynthesizer, TtsHandler, piper_sample_rate
 
 log = logging.getLogger(__name__)
 
@@ -46,19 +54,19 @@ def parse_args() -> argparse.Namespace:
             default=default_uri,
             help="tcp://host:port or unix://path (default: %(default)s)",
         )
+        subparser.add_argument(
+            "--unload-after",
+            type=not_negative,
+            default=120,
+            help="seconds idle before freeing the model, 0 keeps it (default: %(default)s)",
+        )
+        subparser.add_argument(
+            "--cache-dir",
+            type=Path,
+            default=default_cache_dir(),
+            help="where models are stored (default: %(default)s)",
+        )
         if name == "stt":
-            subparser.add_argument(
-                "--unload-after",
-                type=not_negative,
-                default=120,
-                help="seconds idle before freeing the model, 0 keeps it (default: %(default)s)",
-            )
-            subparser.add_argument(
-                "--cache-dir",
-                type=Path,
-                default=default_cache_dir(),
-                help="where models are stored (default: %(default)s)",
-            )
             subparser.add_argument(
                 "--threads",
                 type=at_least_one,
@@ -75,6 +83,14 @@ async def run_stt(args: argparse.Namespace, model_dir: Path) -> None:
     await serve(args.uri, partial(SttHandler, stt_info(PARAKEET_V3), model))
 
 
+async def run_tts(args: argparse.Namespace, model_dir: Path) -> None:
+    model = IdleModel(lambda: PiperSynthesizer(model_dir, JARVIS_HIGH), args.unload_after)
+
+    sample_rate = piper_sample_rate(model_dir, JARVIS_HIGH)
+
+    await serve(args.uri, partial(TtsHandler, tts_info(JARVIS_HIGH), model, sample_rate))
+
+
 def main() -> None:
     args = parse_args()
 
@@ -87,7 +103,8 @@ def main() -> None:
             model_dir = ensure_model(PARAKEET_V3, args.cache_dir)
             asyncio.run(run_stt(args, model_dir))
         else:
-            asyncio.run(serve(args.uri, partial(InfoHandler, tts_info())))
+            model_dir = ensure_model(JARVIS_HIGH, args.cache_dir)
+            asyncio.run(run_tts(args, model_dir))
     except ModelError as error:
         log.error("%s", error)
         sys.exit(1)

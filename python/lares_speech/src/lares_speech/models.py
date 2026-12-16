@@ -32,6 +32,7 @@ class ModelFile:
 @dataclass(frozen=True)
 class ModelSpec:
     name: str
+    kind: str
     repo: str
     revision: str
     files: tuple[ModelFile, ...]
@@ -40,6 +41,7 @@ class ModelSpec:
 
 PARAKEET_V3 = ModelSpec(
     name="parakeet-tdt-0.6b-v3-int8",
+    kind="stt",
     repo="csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
     revision="47ae16ffe8296c615b38407145d645adf5f9e8c0",
     files=(
@@ -70,6 +72,26 @@ PARAKEET_V3 = ModelSpec(
     ),
 )
 
+JARVIS_HIGH = ModelSpec(
+    name="jarvis-high",
+    kind="tts",
+    repo="jgkawell/jarvis",
+    revision="37f8763122312665f091d1fc760abaf1f79b02cc",
+    files=(
+        ModelFile(
+            "en/en_GB/jarvis/high/jarvis-high.onnx",
+            "9791877d9c099fabbf30be2825e011451c39b3431e21e81e866f5b6507e72993",
+            114199011,
+        ),
+        ModelFile(
+            "en/en_GB/jarvis/high/jarvis-high.onnx.json",
+            "d0b8772d81c1da2fcdfd79e90bff027f46f040450e1deb89b43a9f6b1946c5a7",
+            7262,
+        ),
+    ),
+    languages=("en",),
+)
+
 
 def default_cache_dir() -> Path:
     cache_home = os.environ.get("XDG_CACHE_HOME")
@@ -79,7 +101,7 @@ def default_cache_dir() -> Path:
 
 
 def model_dir(spec: ModelSpec, cache_dir: Path) -> Path:
-    return cache_dir / "stt" / spec.name
+    return cache_dir / spec.kind / spec.name
 
 
 def file_url(spec: ModelSpec, path: str, base_url: str = HF_URL) -> str:

@@ -1,0 +1,187 @@
+"""Text-to-speech: a Piper voice, loaded on demand, behind a Wyoming handler."""
+
+import asyncio
+import json
+import logging
+import re
+from collections.abc import Callable
+from pathlib import Path
+from typing import Protocol
+
+from piper_tts import PiperVoice
+from wyoming.audio import AudioChunk, AudioStart, AudioStop
+from wyoming.error import Error
+from wyoming.event import Event
+from wyoming.info import Describe, Info
+from wyoming.server import AsyncEventHandler
+from wyoming.tts import (
+    Synthesize,
+    SynthesizeChunk,
+    SynthesizeStart,
+    SynthesizeStop,
+    SynthesizeStopped,
+)
+
+from lares_speech.idle import IdleModel
+from lares_speech.models import ModelSpec
+
+log = logging.getLogger(__name__)
+
+SAMPLE_WIDTH = 2
+CHANNELS = 1
+CHUNK_SECONDS = 0.1
+MAX_CHARS = 10_000
+
+# A sentence ends at ./!/?/… plus closing quotes or brackets before whitespace, or at a newline.
+_SENTENCE_END = re.compile(r"""[.!?\u2026]+["'\u201d\u2019)\]]*\s+|\n\s*""")
+
+
+class Synthesizer(Protocol):
+    def synthesize(self, text: str) -> bytes:
+        """Returns 16-bit mono PCM at the voice's sample rate for `text`."""
+        ...
+
+
+class PiperSynthesizer:
+    def __init__(self, model_dir: Path, spec: ModelSpec) -> None:
+        self._voice = PiperVoice.load(_onnx_path(model_dir, spec))
+
+    def synthesize(self, text: str) -> bytes:
+        return b"".join(chunk.audio_int16_bytes for chunk in self._voice.synthesize(text))
+
+
+def piper_sample_rate(model_dir: Path, spec: ModelSpec) -> int:
+    """Reads the voice's sample rate from its config, without loading the model."""
+    onnx = _onnx_path(model_dir, spec)
+    config = json.loads(onnx.with_name(onnx.name + ".json").read_text())
+
+    return config["audio"]["sample_rate"]
+
+
+def _onnx_path(model_dir: Path, spec: ModelSpec) -> Path:
+    return next(model_dir / file.path for file in spec.files if file.path.endswith(".onnx"))
+
+
+def split_sentences(text: str) -> tuple[list[str], str]:
+    """Splits `text` into its finished sentences and the unfinished rest."""
+    sentences: list[str] = []
+    start = 0
+
+    for match in _SENTENCE_END.finditer(text):
+        sentence = text[start : match.end()].strip()
+        if sentence:
+            sentences.append(sentence)
+        start = match.end()
+
+    return sentences, text[start:]
+
+
+class TtsHandler(AsyncEventHandler):
+    def __init__(
+        self,
+        info: Info,
+        model: IdleModel[Synthesizer],
+        sample_rate: int,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+    ) -> None:
+        super().__init__(reader, writer)
+        self._info = info
+        self._model = model
+        self._sample_rate = sample_rate
+        self._chunk_bytes = int(sample_rate * CHUNK_SECONDS) * SAMPLE_WIDTH * CHANNELS
+        self._streaming = False
+        self._reset()
+
+    def _reset(self) -> None:
+        self._pending = ""
+        self._chars = 0
+        self._started = False
+        self._failed = False
+
+    async def handle_event(self, event: Event) -> bool:
+        if Describe.is_type(event.type):
+            await self.write_event(self._info.event())
+        elif SynthesizeStart.is_type(event.type):
+            if self._streaming:
+                await self._finish()
+            self._streaming = True
+            self._reset()
+        elif SynthesizeChunk.is_type(event.type) and self._streaming:
+            await self._feed(SynthesizeChunk.from_event(event).text)
+        elif SynthesizeStop.is_type(event.type) and self._streaming:
+            await self._finish()
+            await self.write_event(SynthesizeStopped().event())
+            self._streaming = False
+        elif Synthesize.is_type(event.type) and not self._streaming:
+            self._reset()
+            await self._feed(Synthesize.from_event(event).text)
+            await self._finish()
+        else:
+            log.debug("Ignoring %s event", event.type)
+
+        return True
+
+    async def _feed(self, text: str) -> None:
+        if self._failed:
+            return
+
+        self._chars += len(text)
+        if self._chars > MAX_CHARS:
+            log.warning("Dropping text longer than %d characters", MAX_CHARS)
+            await self._fail(f"Text is longer than {MAX_CHARS} characters", "text-too-long")
+            return
+
+        sentences, self._pending = split_sentences(self._pending + text)
+
+        for sentence in sentences:
+            await self._speak(sentence)
+
+    async def _finish(self) -> None:
+        rest = self._pending.strip()
+        self._pending = ""
+
+        if rest:
+            await self._speak(rest)
+
+        if not self._failed:
+            await self._start_audio()
+
+        if self._started:
+            await self.write_event(AudioStop().event())
+
+        self._reset()
+
+    async def _speak(self, text: str) -> None:
+        pcm = await self._run(lambda synthesizer: synthesizer.synthesize(text))
+        if not pcm:
+            return
+
+        await self._start_audio()
+
+        for offset in range(0, len(pcm), self._chunk_bytes):
+            audio = pcm[offset : offset + self._chunk_bytes]
+            chunk = AudioChunk(self._sample_rate, SAMPLE_WIDTH, CHANNELS, audio)
+            await self.write_event(chunk.event())
+
+    async def _start_audio(self) -> None:
+        if not self._started:
+            self._started = True
+            await self.write_event(AudioStart(self._sample_rate, SAMPLE_WIDTH, CHANNELS).event())
+
+    async def _run[R](self, fn: Callable[[Synthesizer], R]) -> R | None:
+        if self._failed:
+            return None
+
+        try:
+            return await self._model.run(fn)
+        except Exception:
+            log.exception("Synthesis failed")
+            await self._fail("Synthesis failed", "tts-failed")
+
+            return None
+
+    async def _fail(self, text: str, code: str) -> None:
+        self._failed = True
+        self._pending = ""
+        await self.write_event(Error(text=text, code=code).event())

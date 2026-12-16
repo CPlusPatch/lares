@@ -2,7 +2,7 @@
 
 from importlib.metadata import version
 
-from wyoming.info import AsrModel, AsrProgram, Attribution, Info, TtsProgram
+from wyoming.info import AsrModel, AsrProgram, Attribution, Info, TtsProgram, TtsVoice
 
 from lares_speech.models import HF_URL, ModelSpec
 
@@ -33,7 +33,7 @@ def stt_info(spec: ModelSpec) -> Info:
     )
 
 
-def tts_info() -> Info:
+def tts_info(spec: ModelSpec) -> Info:
     return Info(
         tts=[
             TtsProgram(
@@ -42,7 +42,17 @@ def tts_info() -> Info:
                 installed=True,
                 description="Lares text-to-speech",
                 version=version("lares-speech"),
-                voices=[],
+                voices=[
+                    TtsVoice(
+                        name=spec.name,
+                        attribution=Attribution(name=spec.repo, url=f"{HF_URL}/{spec.repo}"),
+                        installed=True,
+                        description=spec.name,
+                        version=spec.revision,
+                        languages=list(spec.languages),
+                    )
+                ],
+                supports_synthesize_streaming=True,
             )
         ]
     )

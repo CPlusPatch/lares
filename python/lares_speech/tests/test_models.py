@@ -1,3 +1,4 @@
+import dataclasses
 import hashlib
 import threading
 from collections.abc import Iterator
@@ -6,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from lares_speech.models import ModelError, ModelFile, ModelSpec, ensure_model
+from lares_speech.models import ModelError, ModelFile, ModelSpec, ensure_model, model_dir
 
 REPO = "owner/tiny"
 REVISION = "abc123"
@@ -16,6 +17,7 @@ CONTENTS = {"a.bin": b"first file", "sub/b.txt": b"second"}
 def fake_spec(contents: dict[str, bytes] = CONTENTS) -> ModelSpec:
     return ModelSpec(
         name="tiny",
+        kind="stt",
         repo=REPO,
         revision=REVISION,
         files=tuple(
@@ -64,6 +66,12 @@ def hub() -> Iterator[HuggingFace]:
     hub.server.shutdown()
     hub.server.server_close()
     thread.join()
+
+
+def test_model_dir_is_grouped_by_kind(tmp_path: Path) -> None:
+    spec = dataclasses.replace(fake_spec(), kind="tts")
+
+    assert model_dir(spec, tmp_path) == tmp_path / "tts" / "tiny"
 
 
 def test_ensure_model_downloads_and_places_files(hub: HuggingFace, tmp_path: Path) -> None:
