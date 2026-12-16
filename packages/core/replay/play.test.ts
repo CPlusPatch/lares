@@ -11,7 +11,7 @@ const remember: ExpectedTool = {
     name: "remember",
     verdict: "confirm",
     approved: true,
-    input: { text: "milk" },
+    input: { text: "milk", pinned: false },
 };
 
 const caseOf = (overrides: Partial<CorpusCase> = {}): CorpusCase => ({

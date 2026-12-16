@@ -36,19 +36,19 @@ tools = [{ name = "calculator", verdict = "allow", input = { expression = "918 /
 wav = "remember.wav"
 text = "Remember that my passport is in the top drawer."
 answer = "yes.wav"
-tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "passport" } }]
+tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "passport", pinned = false } }]
 
 [[cases]]
 wav = "remember-wake.wav"
 text = "Remember that the bins go out on Thursday."
 answer = "yes.wav"
-tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "bins" } }]
+tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "bins", pinned = false } }]
 
 [[cases]]
 wav = "remember-declined.wav"
 text = "Remember that I hate mushrooms."
 answer = "no.wav"
-tools = [{ name = "remember", verdict = "confirm", approved = false, input = { text = "mushrooms" } }]
+tools = [{ name = "remember", verdict = "confirm", approved = false, input = { text = "mushrooms", pinned = true } }]
 
 [[cases]]
 wav = "recall.wav"

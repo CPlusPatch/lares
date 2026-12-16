@@ -1,21 +1,141 @@
 import { z } from "zod";
-import type { NoteStore } from "../store/notes.ts";
+import type { Note, NoteStore } from "../store/notes.ts";
 import { defineTool, type Tool } from "./tool.ts";
 
-/** Tools to save, search and delete the user's notes. */
+/** The most notes that may be pinned. */
+export const maxPinned = 20;
+
+/** The most characters a pinned note may have. */
+export const maxPinnedLength = 400;
+
+const pinnedProblem = (
+    notes: NoteStore,
+    text: string,
+    alreadyPinned: boolean,
+): string | undefined => {
+    if (text.length > maxPinnedLength) {
+        return `A pinned note may have at most ${maxPinnedLength} characters. Nothing was saved. ` +
+            "Shorten it, or save it unpinned.";
+    }
+    if (!alreadyPinned && notes.pinned().length >= maxPinned) {
+        return `Nothing was saved. All ${maxPinned} places for pinned notes are taken. ` +
+            "Tell the user, and suggest one pinned note to unpin or forget.";
+    }
+};
+
+const rememberProblem = (
+    notes: NoteStore,
+    input: { text: string; pinned: boolean },
+): string | undefined => input.pinned ? pinnedProblem(notes, input.text, false) : undefined;
+
+const updateProblem = (
+    notes: NoteStore,
+    input: { id: number; text?: string; pinned?: boolean },
+): string | undefined => {
+    const note = notes.get(input.id);
+    if (!note) return `No note #${input.id}`;
+
+    const { text = note.text, pinned = note.pinned } = input;
+    if (text === note.text && pinned === note.pinned) {
+        return `Nothing to change: note #${note.id} is already like that. ` +
+            "Give a new text, a new pinned value or both.";
+    }
+
+    return pinned ? pinnedProblem(notes, text, note.pinned) : undefined;
+};
+
+const updateQuestion = (
+    note: Note | undefined,
+    input: { id: number; text?: string; pinned?: boolean },
+): string => {
+    if (!note) return `Should I change note #${input.id}?`;
+
+    const retext = input.text !== undefined && input.text !== note.text;
+    const pin = input.pinned !== undefined && input.pinned !== note.pinned;
+    if (retext && pin) {
+        return `Should I change that note to "${input.text}" and ${
+            input.pinned ? "always keep it in mind" : "stop keeping it in mind all the time"
+        }?`;
+    }
+    if (pin) {
+        return input.pinned
+            ? `Should I always keep in mind "${note.text}"?`
+            : `Should I stop keeping "${note.text}" in mind all the time?`;
+    }
+
+    return `Should I change that note to "${input.text ?? note.text}"?`;
+};
+
+/** Tools to save, change, search and delete the user's notes. */
 export const memoryTools = (notes: NoteStore): Tool[] => [
     defineTool({
         name: "remember",
         description:
-            "Saves a note for later. Use it when the user asks you to remember something, " +
-            "such as a fact, a preference or a reminder. Write the note as a short, self-contained sentence.",
+            "Saves a note. Use it when the user asks you to remember something, such as a fact " +
+            "or a preference. Write the note as a short, self-contained sentence. A pinned note " +
+            "is in every conversation, any other note is only found with recall. Before " +
+            "pinning, check the pinned notes: one on the same topic is extended with update_note.",
         effect_class: "local_write",
         timeout_ms: 1000,
         input: z.strictObject({
             text: z.string().min(1).describe("The note to save."),
+            pinned: z.boolean().describe(
+                "True whenever the user says to always keep it in mind, whatever it is. Also true " +
+                    "for a preference, how the user wants you to behave, or a standing fact about " +
+                    "them or the household that should shape any conversation, such as a name, a " +
+                    "diet, units or a language. Otherwise false, for anything only needed when " +
+                    "asked about, such as where something is, codes, lists, dates or one-off facts.",
+            ),
+        }).superRefine((input, context) => {
+            const problem = rememberProblem(notes, input);
+            if (problem) context.addIssue({ code: "custom", message: problem });
         }),
-        question: (input) => `Should I remember "${input.text}"?`,
-        run: (input) => Promise.resolve(`Saved note #${notes.add(input.text).id}.`),
+        question: (input) =>
+            input.pinned
+                ? `Should I always keep in mind "${input.text}"?`
+                : `Should I remember "${input.text}"?`,
+        run: (input) => {
+            const problem = rememberProblem(notes, input);
+            if (problem) return Promise.reject(new Error(problem));
+
+            const note = notes.add(input.text, { pinned: input.pinned });
+
+            return Promise.resolve(
+                `Saved note #${note.id}.` +
+                    (input.pinned ? " It applies to every conversation." : ""),
+            );
+        },
+    }),
+    defineTool({
+        name: "update_note",
+        description:
+            "Changes a saved note. Use it to correct a note, to pin one so it applies to every " +
+            "conversation, or to unpin one so it is only looked up. Give the text, pinned or both. " +
+            "Find the number with recall first, or use one from the pinned notes.",
+        effect_class: "local_write",
+        timeout_ms: 1000,
+        input: z.strictObject({
+            id: z.number().int().positive().describe(
+                "The note number, as shown by recall or in the pinned notes.",
+            ),
+            text: z.string().min(1).optional().describe("The new text of the note."),
+            pinned: z.boolean().optional().describe(
+                "True to pin the note, false to unpin it.",
+            ),
+        }).superRefine((input, context) => {
+            const problem = updateProblem(notes, input);
+            if (problem) context.addIssue({ code: "custom", message: problem });
+        }),
+        question: (input) => updateQuestion(notes.get(input.id), input),
+        run: (input) => {
+            const problem = updateProblem(notes, input);
+            if (problem) return Promise.reject(new Error(problem));
+
+            const note = notes.update(input.id, { text: input.text, pinned: input.pinned });
+            if (!note) return Promise.reject(new Error(`No note #${input.id}`));
+
+            return Promise.resolve(`Updated note #${note.id}.`);
+        },
     }),
     defineTool({
         name: "recall",
@@ -33,7 +153,9 @@ export const memoryTools = (notes: NoteStore): Tool[] => [
         run: (input) => {
             const found = notes.search(input.query, input.limit);
             const lines = found.map((note) =>
-                `#${note.id} (${note.created_at.slice(0, 10)}): ${note.text}`
+                `#${note.id} (${note.created_at.slice(0, 10)}${
+                    note.pinned ? ", pinned" : ""
+                }): ${note.text}`
             );
 
             return Promise.resolve(lines.length === 0 ? "No notes found." : lines.join("\n"));
@@ -43,11 +165,13 @@ export const memoryTools = (notes: NoteStore): Tool[] => [
         name: "forget",
         description:
             "Deletes a saved note by its number. Use it when the user asks you to forget " +
-            "something. Find the number with recall first.",
+            "something. The number comes from recall or from the pinned notes in the prompt.",
         effect_class: "local_write",
         timeout_ms: 1000,
         input: z.strictObject({
-            id: z.number().int().positive().describe("The note number, as shown by recall."),
+            id: z.number().int().positive().describe(
+                "The note number, as shown by recall or in the pinned notes.",
+            ),
         }),
         question: (input) => {
             const note = notes.get(input.id);

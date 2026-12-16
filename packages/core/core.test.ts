@@ -20,9 +20,13 @@ const config = {
 const rememberBrain = (gateway: ToolGateway): Brain => ({
     stream: async function* (turn) {
         const context = { turn_id: turn.turn_id, signal: turn.signal };
+        const calls = [
+            { name: "remember", input: { text: "milk", pinned: false } },
+            { name: "recall", input: { query: "" } },
+        ];
 
-        for (const [name, input] of [["remember", { text: "milk" }], ["recall", { query: "" }]]) {
-            const result = await gateway.call(name as string, input, context);
+        for (const { name, input } of calls) {
+            const result = await gateway.call(name, input, context);
 
             yield result.ok ? result.text : result.error;
         }

@@ -12,9 +12,11 @@ Lares is a voice assistant for the house. The core runs on [Deno][Deno], Claude 
 through the [Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript), and the speech
 models run as [Wyoming](https://github.com/OHF-Voice/wyoming) services in Python.
 
-It knows the time, does maths and keeps notes, and asks before saving or deleting one. The core
-takes voice from endpoints with a microphone and speaks on those with a speaker, once the speech
-services are configured. The endpoints so far are a text chat and a desktop satellite.
+It knows the time, does maths and keeps notes, and asks before saving, changing or deleting one.
+Notes it should always keep in mind are part of every conversation (up to 20), and it looks up the
+rest when needed. The core takes voice from endpoints with a microphone and speaks on those with a
+speaker, once the speech services are configured. The endpoints so far are a text chat and a desktop
+satellite.
 
 To work on it, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
