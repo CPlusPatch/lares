@@ -156,6 +156,9 @@ export const agentSdkBrain = (
                         tools,
                         permissionMode: "default",
                         canUseTool,
+                        // Claude Code adds the working directory and its auto memory to the context.
+                        cwd: "/",
+                        settings: { autoMemoryEnabled: false },
                         settingSources: [],
                         persistSession: false,
                         model,

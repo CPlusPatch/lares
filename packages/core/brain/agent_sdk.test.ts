@@ -206,6 +206,18 @@ const gateway = toolGateway({
     confirm: denyConfirm,
 });
 
+Deno.test("the SDK runs outside any project and without auto memory", async () => {
+    const calls: Call[] = [];
+    const { sdk } = fakeSdk(fakeQuery(calls, [result("success")]).run);
+    const brain = agentSdkBrain({ gateway, sdk });
+
+    await collect(brain.stream(turn()));
+
+    assertEquals(calls[0].options?.cwd, "/");
+    assertEquals(calls[0].options?.settings, { autoMemoryEnabled: false });
+    assertEquals(calls[0].options?.settingSources, []);
+});
+
 Deno.test("each tier gets its model", async () => {
     const models: Record<BrainTier, string> = { fast: "small", deep: "big" };
 
