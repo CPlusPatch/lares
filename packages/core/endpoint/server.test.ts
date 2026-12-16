@@ -1,130 +1,19 @@
 import { type CoreMessage, protocolVersion } from "@lares/protocol";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import type { Brain } from "../brain/brain.ts";
 import { fakeBrain } from "../brain/fake.ts";
-import { loadConfig } from "../config/load.ts";
 import { createCore } from "../core.ts";
-import type { ToolGateway } from "../tools/gateway.ts";
 import type { ConversationSession } from "../conversation/runner.ts";
 import { endpointServer, isLoopback } from "./server.ts";
-import { hashToken } from "./token.ts";
-
-const token = "lrs_test-token";
-const capabilities = {
-    text: true,
-    mic: false,
-    speaker: false,
-    screen: false,
-    wake_word: false,
-    echo_cancellation: "none",
-};
-
-const config = {
-    ...await loadConfig({
-        env: { HOME: "/nonexistent" },
-        readTextFile: () => Promise.reject(new Deno.errors.NotFound()),
-    }),
-    store: { path: ":memory:" },
-};
-const endpoint = {
-    host: "127.0.0.1",
-    port: 0,
-    devices: { kitchen: { token_sha256: await hashToken(token) } },
-};
-
-const helloMessage = (overrides: Record<string, unknown> = {}) => ({
-    type: "hello",
-    v: protocolVersion,
-    token,
-    device: "kitchen",
-    capabilities,
-    ...overrides,
-});
-
-/** Saves "milk", then lists the notes, and says what both returned. */
-const rememberBrain = (gateway: ToolGateway): Brain => ({
-    stream: async function* (turn) {
-        const context = { turn_id: turn.turn_id, signal: turn.signal };
-
-        for (const [name, input] of [["remember", { text: "milk" }], ["recall", { query: "" }]]) {
-            const result = await gateway.call(name as string, input, context);
-
-            yield result.ok ? result.text : result.error;
-        }
-    },
-});
-
-const until = async (condition: () => boolean): Promise<void> => {
-    for (let i = 0; i < 1000 && !condition(); i++) {
-        await new Promise((resolve) => setTimeout(resolve, 2));
-    }
-    assert(condition(), "timed out waiting");
-};
-
-type Client = {
-    messages: CoreMessage[];
-    closed: { code: number } | undefined;
-    send: (message: unknown) => void;
-    sendRaw: (data: string | Uint8Array<ArrayBuffer>) => void;
-    waitFor: (condition: (messages: CoreMessage[]) => boolean) => Promise<void>;
-    waitClosed: () => Promise<number>;
-};
-
-/** Runs `run` against a server on a free port, then shuts everything down. */
-const withServer = async (
-    options: { brain: (gateway: ToolGateway) => Brain; helloTimeoutMs?: number },
-    run: (
-        connect: () => Promise<Client>,
-        core: ReturnType<typeof createCore>,
-    ) => Promise<void>,
-): Promise<void> => {
-    const core = createCore({ config, brain: options.brain });
-    const server = endpointServer({ core, endpoint, helloTimeoutMs: options.helloTimeoutMs });
-    const sockets: WebSocket[] = [];
-
-    const connect = async (): Promise<Client> => {
-        const socket = new WebSocket(`ws://127.0.0.1:${server.addr.port}`);
-        const client: Client = {
-            messages: [],
-            closed: undefined,
-            send: (message) => socket.send(JSON.stringify(message)),
-            sendRaw: (data) => socket.send(data),
-            waitFor: (condition) => until(() => condition(client.messages)),
-            waitClosed: async () => {
-                await until(() => client.closed !== undefined);
-
-                return client.closed?.code ?? 0;
-            },
-        };
-
-        sockets.push(socket);
-        socket.addEventListener("message", (event) => client.messages.push(JSON.parse(event.data)));
-        socket.addEventListener("close", (event) => client.closed = { code: event.code });
-        await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
-
-        return client;
-    };
-
-    try {
-        await run(connect, core);
-    } finally {
-        for (const socket of sockets) socket.close();
-        await until(() => sockets.every((socket) => socket.readyState === WebSocket.CLOSED));
-        await server.shutdown();
-        core.close();
-    }
-};
-
-const plain = { brain: () => fakeBrain(() => ["Hello ", "there."]) };
-
-const connectedClient = async (connect: () => Promise<Client>): Promise<Client> => {
-    const client = await connect();
-
-    client.send(helloMessage());
-    await client.waitFor((messages) => messages.some((m) => m.type === "welcome"));
-
-    return client;
-};
+import {
+    config,
+    connectedClient,
+    endpoint,
+    helloMessage,
+    plain,
+    rememberBrain,
+    until,
+    withServer,
+} from "./test_server.ts";
 
 Deno.test("a hello with another protocol version gets unsupported_version and a close", async () => {
     await withServer(plain, async (connect) => {
