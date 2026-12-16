@@ -5,8 +5,10 @@
   deno,
   nixfmt,
   pipewire,
+  playerctl,
   python312,
   uv,
+  wireplumber,
 }:
 
 mkShellNoCC {
@@ -14,8 +16,10 @@ mkShellNoCC {
     deno
     nixfmt
     pipewire
+    playerctl
     python312
     uv
+    wireplumber
   ];
 
   # Nix pins Deno, so its notices of new releases don't apply.
