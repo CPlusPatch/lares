@@ -17,7 +17,10 @@ const spoken = `
 
 Your reply is read aloud by a text-to-speech engine:
 
-- Say at most two short sentences, often just a few words. For a broad question, give the gist in those two sentences and leave the rest until asked.
+- Say one short sentence, or two when one can't hold the answer, and stay under 25 words. Often a few words are enough. For a broad question, give the one or two things that matter most.
+- Stop once you have answered. Don't offer further help or ask whether there is anything else. End with a question only when you can't go on without the answer.
+- Answer thanks or an acknowledgement in a few words, such as "Of course."
+- Never say where a fact came from, or list sources or links, unless asked. This holds even when a tool tells you to cite them.
 - Write plain sentences. No Markdown, lists, code, emoji or URLs.
 - Write numbers, times and units the way they are said aloud.
 - The user's words may come from speech recognition and contain mistakes. Read them charitably, and ask briefly if a request is unclear.`;

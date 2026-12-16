@@ -5,6 +5,7 @@
 import { assert, assertEquals, assertRejects, assertStrictEquals } from "@std/assert";
 import { agentSdkBrain } from "../brain/agent_sdk.ts";
 import type { Brain } from "../brain/brain.ts";
+import { systemPrompt } from "../brain/system_prompt.ts";
 import { memoryAudit } from "../tools/audit.ts";
 import { calculatorTool } from "../tools/calculator.ts";
 import { toolGateway } from "../tools/gateway.ts";
@@ -15,7 +16,7 @@ import { liveTest } from "./live.ts";
 type Call = { name: string; input: unknown };
 
 /** A brain with the time and calculator tools, and the calls it makes. */
-const liveBrain = (): { brain: Brain; calls: Call[] } => {
+const liveBrain = (systemPrompt?: string): { brain: Brain; calls: Call[] } => {
     const calls: Call[] = [];
     const record = (tool: Tool): Tool => ({
         ...tool,
@@ -31,7 +32,7 @@ const liveBrain = (): { brain: Brain; calls: Call[] } => {
         confirm: () => Promise.resolve(false),
     });
 
-    return { brain: agentSdkBrain({ gateway }), calls };
+    return { brain: agentSdkBrain({ gateway, systemPrompt }), calls };
 };
 
 const ask = async (brain: Brain, prompt: string, signal: AbortSignal): Promise<string[]> => {
@@ -98,4 +99,14 @@ liveTest("the time tool is called for the current time", async (signal) => {
     await ask(brain, "What time is it right now? Use the time tool.", signal);
 
     assert(calls.some((call) => call.name === "time"), "the time tool wasn't called");
+});
+
+liveTest("a spoken reply from a web search has no links", async (signal) => {
+    const { brain } = liveBrain(systemPrompt({ name: "Lares", speaks: true }));
+
+    const reply = (await ask(brain, "Search the web: who is the mayor of Paris right now?", signal))
+        .join("");
+
+    assert(reply.trim() !== "", "the reply is empty");
+    assert(!/https?:|\]\(|sources:/i.test(reply), `links in: ${reply}`);
 });
