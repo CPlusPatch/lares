@@ -88,7 +88,8 @@ export const agentSdkBrain = (
     options: {
         readonly gateway: ToolGateway;
         readonly models?: Partial<Record<BrainTier, string>>;
-        readonly systemPrompt?: string;
+        /** Called for each turn, so the prompt can follow changes made during the session. */
+        readonly systemPrompt?: () => string;
         readonly sdk?: Sdk;
         /** Without it every turn is a new session that is not saved. */
         readonly conversation?: BrainConversation;
@@ -194,7 +195,7 @@ export const agentSdkBrain = (
                     settingSources: [],
                     ...session,
                     model,
-                    systemPrompt: options.systemPrompt,
+                    systemPrompt: options.systemPrompt?.(),
                 },
             });
             turn.signal.addEventListener("abort", cancel, { once: true });

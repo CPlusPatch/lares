@@ -248,11 +248,23 @@ const gateway = toolGateway({
 Deno.test("the SDK gets the system prompt", async () => {
     const calls: Call[] = [];
     const { sdk } = fakeSdk(fakeQuery(calls, [result("success")]).run);
-    const brain = agentSdkBrain({ gateway, sdk, systemPrompt: "Be brief." });
+    const brain = agentSdkBrain({ gateway, sdk, systemPrompt: () => "Be brief." });
 
     await collect(brain.stream(turn()));
 
     assertEquals(calls[0].options?.systemPrompt, "Be brief.");
+});
+
+Deno.test("the system prompt is evaluated anew on each turn", async () => {
+    const calls: Call[] = [];
+    const { sdk } = fakeSdk(fakeQuery(calls, [result("success")]).run);
+    let count = 0;
+    const brain = agentSdkBrain({ gateway, sdk, systemPrompt: () => `Prompt ${++count}` });
+
+    await collect(brain.stream(turn()));
+    await collect(brain.stream(turn()));
+
+    assertEquals(calls.map((call) => call.options?.systemPrompt), ["Prompt 1", "Prompt 2"]);
 });
 
 Deno.test("the SDK runs outside any project, without auto memory or other MCP servers", async () => {

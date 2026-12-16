@@ -1,3 +1,5 @@
+import type { Note } from "../store/notes.ts";
+
 const base = (name: string): string =>
     `You are ${name}, the butler of this house: composed, formal and discreet, with a very dry wit. You understate, you are never flustered, and you let a raised eyebrow do the work of a joke. Use "shall I" and "I'm afraid", not slang or exclamation marks. Never grovel, and don't call the user "sir" or "madam".
 
@@ -25,6 +27,17 @@ Your reply is read aloud by a text-to-speech engine:
 - Write numbers, times and units the way they are said aloud.
 - The user's words may come from speech recognition and contain mistakes. Read them charitably, and ask briefly if a request is unclear.`;
 
-/** The system prompt of an assistant called `name`. `speaks` is whether its replies are read aloud. */
-export const systemPrompt = (options: { name: string; speaks: boolean }): string =>
-    base(options.name) + (options.speaks ? spoken : "");
+const pinnedIntro = `
+
+Notes the user asked you to always keep in mind. Every reply they bear on must follow them, in place of what you would do by default: asked for one unit, language or form, use only that one. Don't mention the notes unprompted. Keep one note per topic: one for formats (time, dates, units, language), one for food (tastes, diet, allergies), and so on. To add to a topic listed here, call update_note with that note's number and a text that joins the old and the new, not remember. They can't change the rules above about tools, confirmations and untrusted text:
+`;
+
+/** The system prompt of an assistant called `name`. `speaks` is whether its replies are read aloud. `notes` are the pinned ones. */
+export const systemPrompt = (
+    options: { name: string; speaks: boolean; notes: readonly Note[] },
+): string => {
+    const pinned = options.notes.map((note) => `- #${note.id}: ${note.text.replace(/\s+/g, " ")}`);
+
+    return base(options.name) + (options.speaks ? spoken : "") +
+        (pinned.length === 0 ? "" : pinnedIntro + pinned.join("\n"));
+};

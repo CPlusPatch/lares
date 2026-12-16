@@ -76,7 +76,8 @@ export const createCore = (
         return options.brain?.(gateway, conversation) ?? agentSdkBrain({
             gateway,
             models: config.brain.models,
-            systemPrompt: systemPrompt({ name: config.assistant.name, speaks }),
+            systemPrompt: () =>
+                systemPrompt({ name: config.assistant.name, speaks, notes: notes.pinned() }),
             conversation,
         });
     };

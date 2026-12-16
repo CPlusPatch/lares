@@ -16,7 +16,7 @@ import { liveTest } from "./live.ts";
 type Call = { name: string; input: unknown };
 
 /** A brain with the time and calculator tools, and the calls it makes. */
-const liveBrain = (systemPrompt?: string): { brain: Brain; calls: Call[] } => {
+const liveBrain = (systemPrompt?: () => string): { brain: Brain; calls: Call[] } => {
     const calls: Call[] = [];
     const record = (tool: Tool): Tool => ({
         ...tool,
@@ -102,7 +102,7 @@ liveTest("the time tool is called for the current time", async (signal) => {
 });
 
 liveTest("a spoken reply from a web search has no links", async (signal) => {
-    const { brain } = liveBrain(systemPrompt({ name: "Lares", speaks: true }));
+    const { brain } = liveBrain(() => systemPrompt({ name: "Lares", speaks: true, notes: [] }));
 
     const reply = (await ask(brain, "Search the web: who is the mayor of Paris right now?", signal))
         .join("");
