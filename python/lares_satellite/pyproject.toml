@@ -8,6 +8,7 @@ dependencies = [
     "lares-models",
     "numpy>=2",
     "onnxruntime>=1.32",
+    "websockets>=17",
 ]
 
 [project.scripts]

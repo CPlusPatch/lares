@@ -10,12 +10,14 @@
 }:
 let
   # `nix flake check path:.` also copies git-ignored files, so leave out bytecode caches.
+  # The satellite's contract test reads the protocol's JSON Schema.
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.difference (lib.fileset.unions [
       ../pyproject.toml
       ../uv.lock
       ../python
+      ../packages/protocol/schemas/endpoint_v1.json
     ]) (lib.fileset.fileFilter (file: lib.hasSuffix ".pyc" file.name) ../python);
   };
 
