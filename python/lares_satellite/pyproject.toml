@@ -5,11 +5,16 @@ description = "Desktop endpoint: capture, echo cancellation check, wake word, VA
 requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
 dependencies = [
+    "lares-models",
     "numpy>=2",
+    "onnxruntime>=1.32",
 ]
 
 [project.scripts]
 lares-satellite = "lares_satellite.__main__:main"
+
+[tool.uv.sources]
+lares-models = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]

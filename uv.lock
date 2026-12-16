@@ -48,11 +48,17 @@ name = "lares-satellite"
 version = "0.0.0"
 source = { editable = "python/lares_satellite" }
 dependencies = [
+    { name = "lares-models" },
     { name = "numpy" },
+    { name = "onnxruntime" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "numpy", specifier = ">=2" }]
+requires-dist = [
+    { name = "lares-models", editable = "python/lares_models" },
+    { name = "numpy", specifier = ">=2" },
+    { name = "onnxruntime", specifier = ">=1.32" },
+]
 
 [[package]]
 name = "lares-speech"
