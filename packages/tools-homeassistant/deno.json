@@ -1,5 +1,6 @@
 {
     "name": "@lares/tools-homeassistant",
     "version": "0.0.0",
-    "exports": "./main.ts"
+    "exports": "./main.ts",
+    "license": "AGPL-3.0-or-later"
 }

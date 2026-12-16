@@ -3,6 +3,7 @@ name = "lares-speech"
 version = "0.0.0"
 description = "Wyoming services for speech-to-text, text-to-speech, turn detection and speaker identification."
 requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
 dependencies = [
     "numpy>=2",
     "piper-tts>=1.9.2",

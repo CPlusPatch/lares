@@ -1,5 +1,6 @@
 {
     "name": "@lares/protocol",
     "version": "0.0.0",
-    "exports": "./mod.ts"
+    "exports": "./mod.ts",
+    "license": "AGPL-3.0-or-later"
 }

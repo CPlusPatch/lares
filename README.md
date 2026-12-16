@@ -64,3 +64,7 @@ options.
 | `nix/`                    | Dev shell, vendored dependencies, checks |
 
 If you want to work on it, read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[AGPL-3.0-or-later](LICENSE).

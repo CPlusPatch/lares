@@ -3,6 +3,7 @@ name = "lares-wake-train"
 version = "0.0.0"
 description = "Personal wake-word training from collected takes."
 requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
 dependencies = []
 
 [project.scripts]

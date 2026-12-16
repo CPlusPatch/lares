@@ -3,6 +3,7 @@ name = "lares-satellite"
 version = "0.0.0"
 description = "Desktop endpoint: capture, echo cancellation check, wake word, VAD and playback."
 requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
 dependencies = []
 
 [project.scripts]
