@@ -35,6 +35,7 @@ log = logging.getLogger(__name__)
 FRAME_MS = round(FRAME_S * 1000)
 WAKE_PRE_ROLL = 3
 WINDOW_PRE_ROLL = 5
+WORKING_FRAMES = round(3.0 / FRAME_S)
 
 Source = Literal["wake_word", "window"]
 
@@ -92,7 +93,7 @@ class Endpoint:
 
         match self._mode:
             case Mode.IDLE:
-                pass
+                self._count_waiting()
             case Mode.CAPTURE:
                 self._capture_frame(samples)
             case Mode.WINDOW:
@@ -138,8 +139,22 @@ class Endpoint:
     def _go_idle(self) -> None:
         self._mode = Mode.IDLE
         self._capturing = None
+        self._waited = 0
         self._capture.clear()
         self._detector.reset()
+
+    def _count_waiting(self) -> None:
+        """Chimes every few silent seconds while the core works, so it doesn't seem to hang."""
+        asking = self._turn is not None and self._turn.state is TurnStateName.CONFIRMING
+        if not self._open or self._player.busy or asking:
+            self._waited = 0
+
+            return
+
+        self._waited += 1
+        if self._waited == WORKING_FRAMES:
+            self._waited = 0
+            self._chimes.play("working")
 
     def _ours(self, turn_id: str) -> bool:
         return self._turn is not None and self._turn.id == turn_id

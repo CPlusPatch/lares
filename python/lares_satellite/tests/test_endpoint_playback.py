@@ -5,6 +5,7 @@ import logging
 import pytest
 from endpoint_kit import DEAF_FRAMES, QUIET, SPEECH, Rig
 
+from lares_satellite.endpoint import WORKING_FRAMES
 from lares_satellite.protocol import (
     AudioStart,
     AudioStop,
@@ -171,3 +172,43 @@ def test_the_complete_reply_is_logged_when_the_turn_is_done(
         rig.state("t1", TurnStateName.DONE)
 
     assert [r.getMessage() for r in caplog.records] == ["Replied: It is noon."]
+
+
+def test_a_long_wait_chimes_every_few_seconds_until_the_reply_plays() -> None:
+    rig = Rig()
+    rig.start_conversation()
+
+    rig.feed(QUIET, WORKING_FRAMES // 2)
+    assert rig.chimes == ["listening"]
+    rig.feed(QUIET, WORKING_FRAMES * 3 // 2)
+    assert rig.chimes == ["listening", "working", "working"]
+
+    rig.say(AudioStart("t1", 22050))
+    rig.feed(QUIET, WORKING_FRAMES * 2)
+    assert rig.chimes == ["listening", "working", "working"]
+
+
+def test_a_tool_that_runs_after_the_first_words_chimes_too() -> None:
+    rig = Rig()
+    rig.start_conversation()
+    rig.say(AudioStart("t1", 22050), AudioStop("t1"))
+    rig.feed(QUIET, WORKING_FRAMES)
+    assert rig.chimes == ["listening"]
+
+    rig.drain()
+    rig.feed(QUIET, WORKING_FRAMES)
+
+    assert rig.chimes == ["listening", "working"]
+
+
+def test_nothing_chimes_while_idle_or_waiting_for_an_answer() -> None:
+    idle, asking = Rig(), Rig({"question_s": 0.0})
+    asking.start_conversation()
+    asking.ask("t1")
+    asking.drain()
+
+    idle.feed(QUIET, WORKING_FRAMES)
+    asking.feed(QUIET, WORKING_FRAMES)
+
+    assert idle.chimes == []
+    assert asking.chimes == ["listening"]

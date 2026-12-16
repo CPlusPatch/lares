@@ -1,7 +1,7 @@
-"""Three short, soft sounds that tell the user what the assistant is doing.
+"""Short, soft sounds that tell the user what the assistant is doing.
 
-Each is a marimba-like pair of notes (a sine and two weak, faster-decaying partials), with the
-second note starting while the first still rings. They are generated, so there are no files.
+Their notes are marimba-like (a sine and two weak, faster-decaying partials), and a second note
+starts while the first still rings. They are generated, so there are no files.
 """
 
 import asyncio
@@ -20,7 +20,7 @@ CHIME_RATE = 48_000
 ATTACK_S = 0.01
 RELEASE_S = 0.06
 
-Chime = Literal["listening", "idle", "error"]
+Chime = Literal["listening", "idle", "working", "error"]
 
 
 @dataclass(frozen=True)
@@ -50,6 +50,8 @@ VOICES: dict[Chime, Voice] = {
     ),
     # D5 down a fifth to G4.
     "idle": Voice((Note(0.0, 587.33, 0.08), Note(0.10, 392.0, 0.10)), 0.34, -24, SOFT_PARTIALS),
+    # One quiet G4, since it repeats.
+    "working": Voice((Note(0.0, 392.0, 0.08),), 0.25, -30, SOFT_PARTIALS),
     # C4 down a minor third to A3.
     "error": Voice((Note(0.0, 261.63, 0.12), Note(0.14, 220.0, 0.16)), 0.42, -20, LOW_PARTIALS),
 }

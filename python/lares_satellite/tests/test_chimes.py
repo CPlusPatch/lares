@@ -8,8 +8,8 @@ from lares_satellite import chimes
 from lares_satellite.audio import AudioError
 from lares_satellite.chimes import CHIME_RATE, Chime, Chimes, duration_s, render
 
-ALL: list[Chime] = ["listening", "idle", "error"]
-PEAK_DB: dict[Chime, float] = {"listening": -20, "idle": -24, "error": -20}
+ALL: list[Chime] = ["listening", "idle", "working", "error"]
+PEAK_DB: dict[Chime, float] = {"listening": -20, "idle": -24, "working": -30, "error": -20}
 
 
 def samples(chime: Chime) -> np.ndarray:
