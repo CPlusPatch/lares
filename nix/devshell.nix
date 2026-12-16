@@ -4,6 +4,7 @@
   mkShellNoCC,
   deno,
   nixfmt,
+  pipewire,
   python312,
   uv,
 }:
@@ -12,6 +13,7 @@ mkShellNoCC {
   packages = [
     deno
     nixfmt
+    pipewire
     python312
     uv
   ];
