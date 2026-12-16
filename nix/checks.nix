@@ -3,13 +3,16 @@
   src,
   linked-deps,
   python-env,
+  stt-model,
 }:
 let
   # Runs a deno.json task in a read-only copy of the source and its vendored dependencies, so a
   # task that tries to write there fails loudly.
-  denoTask =
-    name: task:
-    pkgs.runCommand name { nativeBuildInputs = [ pkgs.deno ]; } ''
+  denoTask = denoTaskWith { };
+
+  denoTaskWith =
+    env: name: task:
+    pkgs.runCommand name ({ nativeBuildInputs = [ pkgs.deno ]; } // env) ''
       export DENO_DIR="$TMPDIR/deno" DENO_NO_UPDATE_CHECK=1
       cp -r --no-preserve=mode ${src} "$TMPDIR/lares"
       cp -r --no-preserve=mode ${linked-deps}/vendor ${linked-deps}/node_modules "$TMPDIR/lares/"
@@ -35,6 +38,17 @@ in
   lint = denoTask "lint" "lint";
   typecheck = denoTask "typecheck" "check";
   test = denoTask "test" "test";
+  replay = denoTaskWith {
+    LARES_CONFIG = (pkgs.formats.toml { }).generate "replay.toml" {
+      store.path = ":memory:";
+      speech.stt.command = [
+        "${python-env}/bin/lares-speech"
+        "stt"
+        "--cache-dir"
+        "${stt-model}"
+      ];
+    };
+  } "replay" "replay";
 
   ruff-format = pythonCheck "ruff-format" "ruff format --check --no-cache";
   ruff-lint = pythonCheck "ruff-lint" "ruff check --no-cache";

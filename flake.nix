@@ -48,6 +48,7 @@
         python-env = pkgs.callPackage ./nix/python.nix {
           inherit pyproject-nix uv2nix pyproject-build-systems;
         };
+        stt-model = pkgs.callPackage ./nix/stt-model.nix { };
       });
 
       devShells = forAllSystems (pkgs: {
@@ -59,7 +60,7 @@
         import ./nix/checks.nix {
           inherit pkgs;
           src = self;
-          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) linked-deps python-env;
+          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) linked-deps python-env stt-model;
         }
       );
     };

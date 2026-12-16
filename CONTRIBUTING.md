@@ -22,7 +22,8 @@ nix flake check path:.
 ```
 
 The last one runs everything CI does, in a Nix build. Without `path:`, Nix only sees files Git
-tracks, so new files get left out.
+tracks, so new files get left out. The first run also downloads the 670 MB speech-to-text model into
+the Nix store, for the replay below.
 
 A few tests don't run by default:
 
