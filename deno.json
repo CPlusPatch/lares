@@ -17,6 +17,7 @@
         "check": "deno check",
         "test": "deno test --parallel",
         "lares": "deno run packages/core/main.ts",
+        "schemas": "deno run --allow-write=packages/protocol/schemas packages/protocol/schemas.ts",
         "brain-smoke": "deno run -A packages/core/brain/smoke.ts"
     },
     "fmt": {

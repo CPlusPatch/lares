@@ -1,0 +1,281 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://lares.invalid/schemas/endpoint_v1.json",
+    "title": "Lares endpoint protocol v1",
+    "$defs": {
+        "endpoint_message": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "hello"
+                        },
+                        "v": {
+                            "type": "number",
+                            "const": 1
+                        },
+                        "token": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "device": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "capabilities": {
+                            "type": "object",
+                            "properties": {
+                                "text": {
+                                    "type": "boolean"
+                                },
+                                "mic": {
+                                    "type": "boolean"
+                                },
+                                "speaker": {
+                                    "type": "boolean"
+                                },
+                                "screen": {
+                                    "type": "boolean"
+                                },
+                                "wake_word": {
+                                    "type": "boolean"
+                                },
+                                "echo_cancellation": {
+                                    "type": "string",
+                                    "enum": [
+                                        "none",
+                                        "basic",
+                                        "good"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "text",
+                                "mic",
+                                "speaker",
+                                "screen",
+                                "wake_word",
+                                "echo_cancellation"
+                            ],
+                            "additionalProperties": false
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "v",
+                        "token",
+                        "device",
+                        "capabilities"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "text"
+                        },
+                        "text": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "text"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "confirmation_answer"
+                        },
+                        "confirmation_id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "approved": {
+                            "type": "boolean"
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "confirmation_id",
+                        "approved"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "cancel"
+                        },
+                        "turn_id": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "type"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        },
+        "core_message": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "welcome"
+                        },
+                        "v": {
+                            "type": "number",
+                            "const": 1
+                        },
+                        "session_id": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "v",
+                        "session_id"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "turn_state"
+                        },
+                        "turn_id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "state": {
+                            "type": "string",
+                            "enum": [
+                                "listening",
+                                "thinking",
+                                "replying",
+                                "confirming",
+                                "done",
+                                "cancelled",
+                                "failed"
+                            ]
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "turn_id",
+                        "state"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "reply_delta"
+                        },
+                        "turn_id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "text": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "turn_id",
+                        "text"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "confirmation_request"
+                        },
+                        "turn_id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "confirmation_id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "question": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "expires_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "turn_id",
+                        "confirmation_id",
+                        "question",
+                        "expires_at"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "const": "error"
+                        },
+                        "code": {
+                            "type": "string",
+                            "enum": [
+                                "unauthorized",
+                                "unsupported_version",
+                                "bad_message",
+                                "brain_unavailable",
+                                "internal"
+                            ]
+                        },
+                        "message": {
+                            "type": "string"
+                        },
+                        "turn_id": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "code",
+                        "message"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        }
+    }
+}
