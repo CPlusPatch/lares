@@ -142,6 +142,38 @@ Deno.test("text while confirming asks the same question again", () => {
     assertEquals(result, [state, [ask(c1)]]);
 });
 
+Deno.test("typing yes while confirming approves like tapping approve", () => {
+    const typed = reduce(confirming(c1), { type: "user_text", turn_id: "t2", text: "Yes!" });
+    const tapped = reduce(confirming(c1), {
+        type: "confirmation_answered",
+        confirmation_id: "c1",
+        approved: true,
+    });
+
+    assertEquals(typed, tapped);
+    assertEquals(typed, [thinking, [
+        clear("c1"),
+        resolve("c1", true),
+        sendState("t1", "thinking"),
+    ]]);
+});
+
+Deno.test("typing non while confirming declines", () => {
+    const result = reduce(confirming(c1), { type: "user_text", turn_id: "t2", text: "non" });
+
+    assertEquals(result, [thinking, [
+        clear("c1"),
+        resolve("c1", false),
+        sendState("t1", "thinking"),
+    ]]);
+});
+
+Deno.test("a typed yes with two pending answers only the head and asks the next", () => {
+    const result = reduce(confirming(c1, c2), { type: "user_text", turn_id: "t2", text: "yes" });
+
+    assertEquals(result, [confirming(c2), [clear("c1"), resolve("c1", true), ask(c2)]]);
+});
+
 Deno.test("an expired head counts as no and the turn goes on", () => {
     const result = reduce(confirming(c1), { type: "confirmation_expired", confirmation_id: "c1" });
 

@@ -1,4 +1,5 @@
 import type { CoreMessage, TurnStateName } from "@lares/protocol";
+import { parseYesNo } from "./yes_no.ts";
 
 /** A confirmation waiting for the user. `expires_at` is an ISO datetime. */
 export type PendingConfirmation = {
@@ -85,7 +86,13 @@ const cancelTurn = (state: ActiveState): Result => [idle, [
 const onUserText = (state: ConversationState, turn_id: string, text: string): Result => {
     if (state.phase === "idle") return startTurn(turn_id, text);
 
-    if (state.phase === "confirming") return [state, [ask(state.turn_id, state.pending[0])]];
+    if (state.phase === "confirming") {
+        const answer = parseYesNo(text);
+
+        if (answer === undefined) return [state, [ask(state.turn_id, state.pending[0])]];
+
+        return onConfirmationResult(state, state.pending[0].confirmation_id, answer, false);
+    }
 
     const [, cancelled] = cancelTurn(state);
     const [next, started] = startTurn(turn_id, text);
