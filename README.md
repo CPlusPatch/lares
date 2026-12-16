@@ -1,62 +1,66 @@
 # Lares
 
-A household voice assistant. The core is TypeScript on Deno; audio capture and model inference run
-in Python workers.
+A voice assistant for the house. The core is written in TypeScript and runs on Deno, Claude does the
+thinking through the Agent SDK, and the speech models run as separate Python services.
 
-It's text-only so far. `lares chat` talks to the core over WebSocket, the brain is the Claude Agent
-SDK, and the built-in tools are time, calculator and memory notes. Saving or deleting a note asks
-for a yes or no first.
+Right now you can only talk to it by text, using `lares chat`. It knows the time, can do maths and
+keeps notes, and it asks before saving or deleting one. Voice is being built: speech-to-text and
+text-to-speech work on their own, but the core doesn't call them yet.
 
-## Layout
+## Running it
 
-| Path                      | What it is                                      |
-| ------------------------- | ----------------------------------------------- |
-| `packages/protocol`       | Message schemas shared by every process         |
-| `packages/core`           | The core process                                |
-| `packages/tools-*`        | MCP tool servers                                |
-| `packages/dashboard`      | Web UI served by the core                       |
-| `packages/endpoint-web`   | Browser endpoint                                |
-| `python/lares_speech`     | Wyoming speech services                         |
-| `python/lares_satellite`  | Desktop endpoint                                |
-| `python/lares_wake_train` | Wake-word training                              |
-| `lint/`                   | Lint rules `deno lint` has no built-in rule for |
-| `nix/`                    | Dev shell, dependency vendoring and checks      |
-
-## Development
-
-`nix develop` (or direnv) gives Deno, uv and Python 3.12.
+You need Nix with flakes and a Claude Code login. Everything else comes from the dev shell:
 
 ```sh
-deno install            # vendor TypeScript dependencies
-uv sync --all-packages  # create .venv with every Python package
-deno task test
-uv run ruff check && uv run pyright && uv run pytest
-nix flake check         # everything CI runs
+nix develop
+deno install
+uv sync --all-packages
 ```
 
-`deno task test:live` runs the real Agent SDK brain on Haiku. It needs network and a Claude Code
-login. Set `LARES_LIVE_RUNS=5` to run each test five times and look for flaky ones.
-
-When `deno.lock` changes, set the hash in `nix/deps.nix` to a fake one, then replace it with the one
-`nix build .#deps` reports. With the old hash, Nix reuses the old output and the build passes.
-
-### Running
-
-Make a token for a device and add the printed snippet to `~/.config/lares/config.toml`:
+Create a token for your device, then paste the snippet it prints into `~/.config/lares/config.toml`:
 
 ```sh
 deno task lares token laptop
 ```
 
-Start the core, then chat from another terminal with the token it printed:
+Start the core in one terminal and chat in another:
 
 ```sh
 deno task lares serve
 LARES_TOKEN=lrs_... deno task lares chat
 ```
 
-`chat` connects to `ws://127.0.0.1:7770` as the device named after your hostname. Use `--url` and
-`--device` to change that.
+By default `chat` connects to `ws://127.0.0.1:7770` and names the device after your hostname
+(`--url` and `--device` change that). When Lares asks for confirmation, answer yes or no (oui and
+non work too). Ctrl+C stops the current reply, or quits if there isn't one.
 
-In `chat`, type yes or no (or oui or non) to answer a confirmation. Ctrl+C cancels the current
-reply, and exits when nothing is running. `serve --config <path>` overrides the config file path.
+## Speech services
+
+The speech services speak [Wyoming](https://github.com/OHF-Voice/wyoming), so Home Assistant or any
+other Wyoming client can use them too. Run them from inside `nix develop`:
+
+```sh
+uv run lares-speech stt   # Parakeet TDT 0.6B v3, on tcp://127.0.0.1:10300
+uv run lares-speech tts   # Piper with the jarvis-high voice, on tcp://127.0.0.1:10200
+```
+
+The first run downloads the model to `~/.cache/lares/models` (about 670 MB for STT and 114 MB for
+TTS). Models load on the first request and unload after two minutes without one. `--help` lists the
+options.
+
+## Layout
+
+| Path                      | What's in it                             |
+| ------------------------- | ---------------------------------------- |
+| `packages/protocol`       | Message schemas every process shares     |
+| `packages/core`           | The core                                 |
+| `packages/tools-*`        | MCP tool servers (empty for now)         |
+| `packages/dashboard`      | Web UI (empty for now)                   |
+| `packages/endpoint-web`   | Browser endpoint (empty for now)         |
+| `python/lares_speech`     | Speech services                          |
+| `python/lares_satellite`  | Desktop endpoint (empty for now)         |
+| `python/lares_wake_train` | Wake word training (empty for now)       |
+| `lint/`                   | Extra lint rules                         |
+| `nix/`                    | Dev shell, vendored dependencies, checks |
+
+If you want to work on it, read [CONTRIBUTING.md](CONTRIBUTING.md).
