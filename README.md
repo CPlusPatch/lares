@@ -32,3 +32,24 @@ nix flake check         # everything CI runs
 
 When `deno.lock` changes, set the hash in `nix/deps.nix` to a fake one, then replace it with the one
 `nix build .#deps` reports. With the old hash, Nix reuses the old output and the build passes.
+
+### Running
+
+Make a token for a device and add the printed snippet to `~/.config/lares/config.toml`:
+
+```sh
+deno task lares token laptop
+```
+
+Start the core, then chat from another terminal with the token it printed:
+
+```sh
+deno task lares serve
+LARES_TOKEN=lrs_... deno task lares chat
+```
+
+`chat` connects to `ws://127.0.0.1:7770` as the device named after your hostname. Use `--url` and
+`--device` to change that.
+
+In `chat`, type yes or no (or oui or non) to answer a confirmation. Ctrl+C cancels the current
+reply, and exits when nothing is running. `serve --config <path>` overrides the config file path.
