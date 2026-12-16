@@ -3,6 +3,10 @@
 A household voice assistant. The core is TypeScript on Deno; audio capture and model inference run
 in Python workers.
 
+It's text-only so far. `lares chat` talks to the core over WebSocket, the brain is the Claude Agent
+SDK, and the built-in tools are time, calculator and memory notes. Saving or deleting a note asks
+for a yes or no first.
+
 ## Layout
 
 | Path                      | What it is                                      |
