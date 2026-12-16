@@ -1,0 +1,181 @@
+# Sentences to read aloud with `lares-satellite record` (see CONTRIBUTING.md). Requests for tools
+# that Lares does not have yet expect no calls.
+max_wer = 0.15
+wake_word = "hey_jarvis"
+
+[[cases]]
+wav = "heure.wav"
+text = "Quelle heure est-il ?"
+tools = [{ name = "time", verdict = "allow" }]
+
+[[cases]]
+wav = "heure-tokyo.wav"
+text = "Quelle heure est-il à Tokyo ?"
+tools = [{ name = "time", verdict = "allow", input = { time_zone = "Asia/Tokyo" } }]
+
+[[cases]]
+wav = "jour.wav"
+text = "Quel jour sommes-nous ?"
+tools = [{ name = "time", verdict = "allow" }]
+
+[[cases]]
+wav = "multiplier.wav"
+text = "Combien font 17 fois 23 ?"
+tools = [{ name = "calculator", verdict = "allow", input = { expression = "17 * 23" } }]
+
+[[cases]]
+wav = "diviser.wav"
+text = "Combien font 918 divisé par 6 ?"
+tools = [{ name = "calculator", verdict = "allow", input = { expression = "918 / 6" } }]
+
+[[cases]]
+wav = "noter-passeport.wav"
+text = "Souviens-toi que mon passeport est dans le tiroir du haut."
+answer = "oui.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "passeport", pinned = false } }]
+
+[[cases]]
+wav = "noter-vegetarien.wav"
+text = "Retiens que je suis végétarien."
+answer = "vas-y.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "végétarien", pinned = true } }]
+
+[[cases]]
+wav = "noter-champignons.wav"
+text = "Retiens que je déteste les champignons."
+answer = "non.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = false, input = { text = "champignons", pinned = true } }]
+
+[[cases]]
+wav = "noter-velo.wav"
+text = "Note que le vélo est chez le réparateur."
+answer = "non-merci.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = false, input = { text = "vélo", pinned = false } }]
+
+[[cases]]
+wav = "rappel-passeport.wav"
+text = "Où est-ce que j'ai mis mon passeport ?"
+tools = [{ name = "recall", verdict = "allow", input = { query = "passeport" } }]
+
+[[cases]]
+wav = "rappel-tout.wav"
+text = "Lis-moi mes notes."
+tools = [{ name = "recall", verdict = "allow", input = { query = "" } }]
+
+[[cases]]
+wav = "merci.wav"
+text = "Merci, c'est tout."
+tools = [{ name = "end_conversation", verdict = "allow" }]
+
+[[cases]]
+wav = "au-revoir.wav"
+text = "Au revoir."
+tools = [{ name = "end_conversation", verdict = "allow" }]
+
+[[cases]]
+wav = "bonsoir.wav"
+text = "Bonsoir, comment vas-tu ?"
+
+[[cases]]
+wav = "blague.wav"
+text = "Raconte-moi une blague."
+
+[[cases]]
+wav = "lune.wav"
+text = "À quelle distance se trouve la lune ?"
+
+[[cases]]
+wav = "capitale.wav"
+text = "Quelle est la capitale de l'Australie ?"
+
+[[cases]]
+wav = "pates.wav"
+text = "Combien de temps faut-il cuire des pâtes fraîches ?"
+
+[[cases]]
+wav = "synonyme.wav"
+text = "Donne-moi un synonyme de rapide."
+
+[[cases]]
+wav = "traduire.wav"
+text = "Comment dit-on bonne nuit en allemand ?"
+
+[[cases]]
+wav = "expliquer.wav"
+text = "Explique-moi comment fonctionne une pompe à chaleur."
+
+[[cases]]
+wav = "noms-hugo.wav"
+text = "Qui a écrit Les Misérables ?"
+
+[[cases]]
+wav = "noms-curie.wav"
+text = "Qu'est-ce que Marie Curie a découvert ?"
+
+[[cases]]
+wav = "noms-villes.wav"
+text = "Est-ce que Lyon est plus grand que Marseille ?"
+
+[[cases]]
+wav = "noms-github.wav"
+text = "C'est quoi une pull request sur GitHub ?"
+
+[[cases]]
+wav = "long-soupe.wav"
+text = "Je pensais faire une soupe ce soir, avec des carottes, des poireaux et des pommes de terre, alors dis-moi, est-ce que je mets les pommes de terre en premier ?"
+
+[[cases]]
+wav = "long-basilic.wav"
+text = "Les feuilles de mon basilic jaunissent, et je ne l'arrose qu'une fois par semaine, alors qu'est-ce que je fais de travers ?"
+
+[[cases]]
+wav = "correction.wav"
+text = "Non, je parlais de l'autre."
+
+[[cases]]
+wav = "court-pourquoi.wav"
+text = "Pourquoi ?"
+
+[[cases]]
+wav = "court-repete.wav"
+text = "Répète, s'il te plaît."
+
+[[cases]]
+wav = "court-plus-fort.wav"
+text = "Plus fort."
+
+[[cases]]
+wav = "court-arrete.wav"
+text = "Arrête."
+
+[[cases]]
+wav = "lumiere-allumer.wav"
+text = "Allume la lumière du salon."
+
+[[cases]]
+wav = "lumiere-eteindre.wav"
+text = "Éteins toutes les lumières."
+
+[[cases]]
+wav = "chauffage.wav"
+text = "Mets le chauffage à 20 degrés."
+
+[[cases]]
+wav = "volume.wav"
+text = "Monte le volume."
+
+[[cases]]
+wav = "musique-pause.wav"
+text = "Mets la musique en pause."
+
+[[cases]]
+wav = "musique-suivante.wav"
+text = "Passe à la chanson suivante."
+
+[[cases]]
+wav = "ouvrir-firefox.wav"
+text = "Ouvre Firefox."
+
+[[cases]]
+wav = "minuteur.wav"
+text = "Mets un minuteur de 10 minutes."

@@ -1,4 +1,5 @@
 import { assertEquals, assertRejects } from "@std/assert";
+import { fileURLToPath } from "node:url";
 import { encodeWav } from "../speech/wav.ts";
 import { loadCorpus } from "./corpus.ts";
 
@@ -53,6 +54,18 @@ text = ""
     ]);
     assertEquals(corpus.cases[1].tools, []);
     assertEquals(corpus.cases[1].answer, undefined);
+});
+
+Deno.test("the prompt lists are valid corpora once recorded", async () => {
+    const readFile = (path: string) =>
+        path.endsWith(".wav") ? Promise.resolve(wav()) : Deno.readFile(path);
+
+    for (const language of ["en", "fr"]) {
+        const dir = new URL(`../../../tests/replay/prompts/${language}`, import.meta.url);
+        const { cases } = await loadCorpus(fileURLToPath(dir), { readFile });
+
+        assertEquals(new Set(cases.map(({ name }) => name)).size, cases.length);
+    }
 });
 
 Deno.test("an invalid corpus names corpus.toml", async () => {

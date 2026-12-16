@@ -60,6 +60,26 @@ deno task lares say "What time is it?" --out /tmp/time.wav
 ffmpeg -i /tmp/time.wav -ar 16000 -ac 1 tests/replay/time.wav
 ```
 
+### Record your own voice
+
+`tests/replay/prompts/en` and `fr` hold sentences to read aloud. Copy one out of the repo, then
+record it with the microphone and wake word from your satellite config:
+
+```sh
+cp -r tests/replay/prompts/en ~/lares-corpus
+uv run lares-satellite record ~/lares-corpus
+deno task replay ~/lares-corpus
+```
+
+Stop `lares-satellite run` first, or it answers too. `record` shows one sentence at a time and saves
+the audio the core would get. After each take, press Enter to keep it, or type `p` to hear it, `r`
+to redo it, `s` to skip it or `q` to quit. Answers to confirmations, like "yes", have no wake word:
+say them after the chime.
+
+Only WAVs that don't exist yet are recorded, so you can quit and carry on later, delete a WAV to
+record it again, or add cases to `corpus.toml`. The replay needs every WAV, so delete the cases you
+skip. Set `max_wer` just above what your recordings score.
+
 Keep your own recordings out of the repo.
 
 ## Schemas

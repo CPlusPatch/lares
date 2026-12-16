@@ -1,0 +1,283 @@
+# Sentences to read aloud with `lares-satellite record` (see CONTRIBUTING.md). Requests for tools
+# that Lares does not have yet expect no calls.
+max_wer = 0.15
+wake_word = "hey_jarvis"
+
+[[cases]]
+wav = "time.wav"
+text = "What time is it?"
+tools = [{ name = "time", verdict = "allow" }]
+
+[[cases]]
+wav = "time-tokyo.wav"
+text = "What time is it in Tokyo?"
+tools = [{ name = "time", verdict = "allow", input = { time_zone = "Asia/Tokyo" } }]
+
+[[cases]]
+wav = "time-montreal.wav"
+text = "What time is it in Montreal right now?"
+tools = [{ name = "time", verdict = "allow", input = { time_zone = "America/Toronto" } }]
+
+[[cases]]
+wav = "weekday.wav"
+text = "What day is it today?"
+tools = [{ name = "time", verdict = "allow" }]
+
+[[cases]]
+wav = "date.wav"
+text = "What is the date today?"
+tools = [{ name = "time", verdict = "allow" }]
+
+[[cases]]
+wav = "multiply.wav"
+text = "What is 17 times 23?"
+tools = [{ name = "calculator", verdict = "allow", input = { expression = "17 * 23" } }]
+
+[[cases]]
+wav = "divide.wav"
+text = "What is 918 divided by 6?"
+tools = [{ name = "calculator", verdict = "allow", input = { expression = "918 / 6" } }]
+
+[[cases]]
+wav = "subtract.wav"
+text = "What is 1200 minus 345?"
+tools = [{ name = "calculator", verdict = "allow", input = { expression = "1200 - 345" } }]
+
+[[cases]]
+wav = "split-bill.wav"
+text = "Split 84 between three people."
+tools = [{ name = "calculator", verdict = "allow", input = { expression = "84 / 3" } }]
+
+[[cases]]
+wav = "remember-passport.wav"
+text = "Remember that my passport is in the top drawer."
+answer = "yes.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "passport", pinned = false } }]
+
+[[cases]]
+wav = "remember-bins.wav"
+text = "Remember that the bins go out on Thursday."
+answer = "yes-please.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "bins", pinned = false } }]
+
+[[cases]]
+wav = "remember-short.wav"
+text = "Remember that I prefer short answers."
+answer = "go-ahead.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "short", pinned = true } }]
+
+[[cases]]
+wav = "remember-vegetarian.wav"
+text = "Remember that I am vegetarian."
+answer = "sure.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "vegetarian", pinned = true } }]
+
+[[cases]]
+wav = "remember-mushrooms.wav"
+text = "Remember that I hate mushrooms."
+answer = "no.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = false, input = { text = "mushrooms", pinned = true } }]
+
+[[cases]]
+wav = "remember-bike.wav"
+text = "Make a note that the bike is at the repair shop."
+answer = "no-thanks.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = false, input = { text = "bike", pinned = false } }]
+
+[[cases]]
+wav = "recall-passport.wav"
+text = "Where did I put my passport?"
+tools = [{ name = "recall", verdict = "allow", input = { query = "passport" } }]
+
+[[cases]]
+wav = "recall-bins.wav"
+text = "What do you remember about the bins?"
+tools = [{ name = "recall", verdict = "allow", input = { query = "bins" } }]
+
+[[cases]]
+wav = "recall-all.wav"
+text = "Read me my notes."
+tools = [{ name = "recall", verdict = "allow", input = { query = "" } }]
+
+[[cases]]
+wav = "thanks.wav"
+text = "Thank you, that's all."
+tools = [{ name = "end_conversation", verdict = "allow" }]
+
+[[cases]]
+wav = "goodbye.wav"
+text = "Goodbye."
+tools = [{ name = "end_conversation", verdict = "allow" }]
+
+[[cases]]
+wav = "done.wav"
+text = "I'm done, thanks."
+tools = [{ name = "end_conversation", verdict = "allow" }]
+
+[[cases]]
+wav = "hello.wav"
+text = "Good evening, how are you?"
+
+[[cases]]
+wav = "joke.wav"
+text = "Tell me a joke."
+
+[[cases]]
+wav = "who-are-you.wav"
+text = "Who are you and what can you do?"
+
+[[cases]]
+wav = "moon.wav"
+text = "How far away is the moon?"
+
+[[cases]]
+wav = "capital.wav"
+text = "What is the capital of Australia?"
+
+[[cases]]
+wav = "pasta.wav"
+text = "How long should I boil fresh pasta?"
+
+[[cases]]
+wav = "eggs.wav"
+text = "How do I know if an egg is still good?"
+
+[[cases]]
+wav = "sourdough.wav"
+text = "Why is my sourdough so dense?"
+
+[[cases]]
+wav = "synonym.wav"
+text = "Give me another word for important."
+
+[[cases]]
+wav = "spell.wav"
+text = "How do you spell necessary?"
+
+[[cases]]
+wav = "translate.wav"
+text = "How do you say thank you in German?"
+
+[[cases]]
+wav = "explain.wav"
+text = "Explain how a heat pump works."
+
+[[cases]]
+wav = "film.wav"
+text = "Suggest a film for a rainy Sunday afternoon."
+
+[[cases]]
+wav = "names-austen.wav"
+text = "Who wrote Pride and Prejudice?"
+
+[[cases]]
+wav = "names-curie.wav"
+text = "What did Marie Curie discover?"
+
+[[cases]]
+wav = "names-miyazaki.wav"
+text = "Which films did Hayao Miyazaki direct?"
+
+[[cases]]
+wav = "names-linux.wav"
+text = "What is the difference between NixOS and Arch Linux?"
+
+[[cases]]
+wav = "names-typescript.wav"
+text = "Is TypeScript faster than Python?"
+
+[[cases]]
+wav = "names-github.wav"
+text = "What is a pull request on GitHub?"
+
+[[cases]]
+wav = "names-cities.wav"
+text = "Is Lyon bigger than Marseille?"
+
+[[cases]]
+wav = "long-soup.wav"
+text = "I was thinking of making a pot of soup this evening, with carrots, leeks and potatoes, so tell me, should I put the potatoes in first?"
+
+[[cases]]
+wav = "long-plant.wav"
+text = "The leaves on my basil plant are turning yellow, and I only water it once a week, so what am I doing wrong?"
+
+[[cases]]
+wav = "long-travel.wav"
+text = "If I leave at noon and the drive takes four hours, but I stop for lunch on the way, when will I arrive?"
+
+[[cases]]
+wav = "trailing-and.wav"
+text = "I need to buy bread, milk and some coffee."
+
+[[cases]]
+wav = "correction.wav"
+text = "No, I meant the other one."
+
+[[cases]]
+wav = "short-why.wav"
+text = "Why?"
+
+[[cases]]
+wav = "short-again.wav"
+text = "Say that again."
+
+[[cases]]
+wav = "short-louder.wav"
+text = "Louder."
+
+[[cases]]
+wav = "short-stop.wav"
+text = "Stop."
+
+[[cases]]
+wav = "short-cancel.wav"
+text = "Cancel that."
+
+[[cases]]
+wav = "lights-on.wav"
+text = "Turn on the living room lights."
+
+[[cases]]
+wav = "lights-off.wav"
+text = "Turn off all the lights."
+
+[[cases]]
+wav = "lights-dim.wav"
+text = "Dim the bedroom lights a little."
+
+[[cases]]
+wav = "heating.wav"
+text = "Set the heating to 20 degrees."
+
+[[cases]]
+wav = "volume-up.wav"
+text = "Turn the volume up."
+
+[[cases]]
+wav = "music-pause.wav"
+text = "Pause the music."
+
+[[cases]]
+wav = "music-next.wav"
+text = "Skip this song."
+
+[[cases]]
+wav = "music-play.wav"
+text = "Play some jazz."
+
+[[cases]]
+wav = "open-firefox.wav"
+text = "Open Firefox."
+
+[[cases]]
+wav = "lock.wav"
+text = "Lock the screen."
+
+[[cases]]
+wav = "timer.wav"
+text = "Set a timer for 10 minutes."
+
+[[cases]]
+wav = "alarm.wav"
+text = "Wake me up at 7 tomorrow morning."
