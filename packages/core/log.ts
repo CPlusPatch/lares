@@ -20,11 +20,21 @@ export const renderValue = (value: unknown, inspect: Inspect, colors: boolean): 
     return typeof value === "string" ? text.replace(quoted, "$1$3$4") : text;
 };
 
-/** Sets up logging to the console: `pretty` in a terminal by default, else `json` lines. */
+// Logs go to stderr so a command's output on stdout can be piped.
+const toStderr: Record<LogLevel, "error"> = {
+    trace: "error",
+    debug: "error",
+    info: "error",
+    warning: "error",
+    error: "error",
+    fatal: "error",
+};
+
+/** Sets up logging to stderr: `pretty` in a terminal by default, else `json` lines. */
 export const setUpLogging = async (
     settings: { readonly level: LogLevel; readonly format?: "pretty" | "json" },
 ): Promise<void> => {
-    const format = settings.format ?? (Deno.stdout.isTerminal() ? "pretty" : "json");
+    const format = settings.format ?? (Deno.stderr.isTerminal() ? "pretty" : "json");
     const formatter = format === "json"
         ? jsonLinesFormatter
         : Deno.noColor
@@ -33,7 +43,7 @@ export const setUpLogging = async (
 
     await configure({
         reset: true,
-        sinks: { console: getConsoleSink({ formatter }) },
+        sinks: { console: getConsoleSink({ formatter, levelMap: toStderr }) },
         loggers: [
             { category: ["lares"], lowestLevel: settings.level, sinks: ["console"] },
             { category: ["logtape", "meta"], lowestLevel: "warning", sinks: ["console"] },
