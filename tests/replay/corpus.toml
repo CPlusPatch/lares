@@ -1,0 +1,85 @@
+# Clips of Piper's jarvis-high voice. Parakeet mishears names.wav, which keeps the WER above 0.
+max_wer = 0.05
+wake_word = "hey_jarvis"
+
+[[cases]]
+wav = "time.wav"
+text = "What time is it?"
+tools = [{ name = "time", verdict = "allow" }]
+
+[[cases]]
+wav = "time-wake.wav"
+text = "What time is it?"
+tools = [{ name = "time", verdict = "allow" }]
+
+[[cases]]
+wav = "time-new-york.wav"
+text = "What time is it in New York?"
+tools = [{ name = "time", verdict = "allow", input = { time_zone = "America/New_York" } }]
+
+[[cases]]
+wav = "date.wav"
+text = "What day is it today?"
+tools = [{ name = "time", verdict = "allow" }]
+
+[[cases]]
+wav = "multiply.wav"
+text = "What's 17 times 23?"
+tools = [{ name = "calculator", verdict = "allow", input = { expression = "17 * 23" } }]
+
+[[cases]]
+wav = "divide-wake.wav"
+text = "What is 918 divided by 6?"
+tools = [{ name = "calculator", verdict = "allow", input = { expression = "918 / 6" } }]
+
+[[cases]]
+wav = "remember.wav"
+text = "Remember that my passport is in the top drawer."
+answer = "yes.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "passport" } }]
+
+[[cases]]
+wav = "remember-wake.wav"
+text = "Remember that the bins go out on Thursday."
+answer = "yes.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "bins" } }]
+
+[[cases]]
+wav = "remember-declined.wav"
+text = "Remember that I hate mushrooms."
+answer = "no.wav"
+tools = [{ name = "remember", verdict = "confirm", approved = false, input = { text = "mushrooms" } }]
+
+[[cases]]
+wav = "recall.wav"
+text = "What do you remember about my passport?"
+tools = [{ name = "recall", verdict = "allow", input = { query = "passport" } }]
+
+[[cases]]
+wav = "recall-all.wav"
+text = "Read me my notes."
+tools = [{ name = "recall", verdict = "allow", input = { query = "" } }]
+
+[[cases]]
+wav = "hello.wav"
+text = "Good evening, how are you?"
+
+[[cases]]
+wav = "thanks-wake.wav"
+text = "Thank you very much."
+
+[[cases]]
+wav = "long.wav"
+text = "I was thinking of making a pot of soup this evening, with carrots, leeks and potatoes, so tell me, should I put the potatoes in first?"
+
+[[cases]]
+wav = "joke.wav"
+text = "Good evening, tell me something funny."
+
+[[cases]]
+wav = "names.wav"
+text = "Who wrote Pride and Prejudice?"
+
+[[cases]]
+wav = "wake-only.wav"
+text = ""

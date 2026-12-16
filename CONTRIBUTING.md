@@ -31,6 +31,35 @@ A few tests don't run by default:
 - The speech tests on real models skip until the model is in the cache. Running `lares-speech stt`
   or `lares-speech tts` once downloads it.
 
+## Replay
+
+The replay plays recorded utterances through the core and a real speech-to-text service, and checks
+what was heard and which tools were called. It uses the services in your config, so set up
+`[speech.stt]` first (see the [README](README.md#speech-services)). With `[speech.tts]` it also
+measures the time to the first audio.
+
+```sh
+deno task replay                  # the corpus in tests/replay
+deno task replay ~/lares-corpus   # another one
+deno task replay --live           # with Claude instead of a scripted brain
+```
+
+It fails when the word error rate is over the corpus's `max_wer`, when a turn fails, or when a case
+doesn't make exactly the tool calls the corpus lists. `--config` picks another config file. The
+scripted brain makes the calls the corpus expects, so without `--live` a run tests speech
+recognition, policy and spoken confirmations, but not which tools Claude picks. `--live` needs a
+Claude Code login and uses your quota.
+
+A corpus is a directory with a `corpus.toml` and WAV files, which must be 16 kHz mono 16-bit PCM. To
+add a case to `tests/replay`, make the clip, then describe it in `corpus.toml`:
+
+```sh
+deno task lares say "What time is it?" --out /tmp/time.wav
+ffmpeg -i /tmp/time.wav -ar 16000 -ac 1 tests/replay/time.wav
+```
+
+Keep your own recordings out of the repo.
+
 ## Schemas
 
 The JSON Schemas in `packages/protocol/schemas/` and `packages/core/schemas/` are generated from the

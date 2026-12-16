@@ -121,6 +121,7 @@ deno task lares say "Good evening." --out hello.wav
 | `python/lares_speech`     | Speech services                          |
 | `python/lares_satellite`  | Desktop endpoint (empty for now)         |
 | `python/lares_wake_train` | Wake word training (empty for now)       |
+| `tests/replay`            | Recorded utterances and expected results |
 | `lint/`                   | Extra lint rules                         |
 | `nix/`                    | Dev shell, vendored dependencies, checks |
 
