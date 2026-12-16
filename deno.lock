@@ -3,7 +3,9 @@
   "specifiers": {
     "jsr:@logtape/logtape@2.4.3": "2.4.3",
     "jsr:@std/assert@1.0.19": "1.0.19",
+    "jsr:@std/collections@^1.1.3": "1.4.0",
     "jsr:@std/internal@^1.0.12": "1.0.14",
+    "jsr:@std/toml@1.0.11": "1.0.11",
     "npm:@anthropic-ai/claude-agent-sdk@0.3.347": "0.3.347_zod@4.6.7_@cfworker+json-schema@4.1.8",
     "npm:@cfworker/json-schema@4.1.8": "4.1.8",
     "npm:mathjs@15.3.0": "15.3.0",
@@ -19,8 +21,17 @@
         "jsr:@std/internal"
       ]
     },
+    "@std/collections@1.4.0": {
+      "integrity": "bd7f74966e11de11b1f0420b7e8cb7bb381d8af7872b738443b92050db28c9c0"
+    },
     "@std/internal@1.0.14": {
       "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
+    },
+    "@std/toml@1.0.11": {
+      "integrity": "e084988b872ca4bad6aedfb7350f6eeed0e8ba88e9ee5e1590621c5b5bb8f715",
+      "dependencies": [
+        "jsr:@std/collections"
+      ]
     }
   },
   "npm": {
@@ -694,6 +705,7 @@
     "dependencies": [
       "jsr:@logtape/logtape@2.4.3",
       "jsr:@std/assert@1.0.19",
+      "jsr:@std/toml@1.0.11",
       "npm:@anthropic-ai/claude-agent-sdk@0.3.347",
       "npm:@cfworker/json-schema@4.1.8",
       "npm:mathjs@15.3.0",
