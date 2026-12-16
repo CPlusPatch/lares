@@ -1,4 +1,4 @@
-import { assertEquals, assertThrows } from "@std/assert";
+import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { defaultModels } from "../brain/brain.ts";
 import committed from "../schemas/config.json" with { type: "json" };
 import { configJsonSchema, configSchema } from "./schema.ts";
@@ -11,6 +11,7 @@ Deno.test("an empty config is valid and gets defaults", () => {
     assertEquals(config.confirmations.timeout_s, 30);
     assertEquals(config.policy, { classes: {}, tools: {} });
     assertEquals(config.endpoint, { host: "127.0.0.1", port: 7770, devices: {} });
+    assertEquals(config.speech, {});
 });
 
 Deno.test("endpoint port is coerced from a string and kept in range", () => {
@@ -53,6 +54,53 @@ Deno.test("unknown keys fail", () => {
 Deno.test("destructive can only be deny", () => {
     configSchema.parse({ policy: { classes: { destructive: "deny" } } });
     assertThrows(() => configSchema.parse({ policy: { classes: { destructive: "allow" } } }));
+});
+
+Deno.test("a speech service is a command or a URI", () => {
+    const { speech } = configSchema.parse({
+        speech: {
+            stt: { command: ["uv", "run", "lares-speech", "stt"] },
+            tts: { uri: "tcp://127.0.0.1:10200" },
+        },
+    });
+
+    assertEquals(speech.stt, { command: ["uv", "run", "lares-speech", "stt"] });
+    assertEquals(speech.tts, { uri: "tcp://127.0.0.1:10200" });
+});
+
+Deno.test("a speech service with both a command and a URI, or neither, says to set one", () => {
+    const message = (stt: unknown): string => {
+        const result = configSchema.safeParse({ speech: { stt } });
+
+        return result.success ? "" : result.error.issues.map((issue) => issue.message).join("\n");
+    };
+
+    assertStringIncludes(message({}), "Set either `command` or `uri`.");
+    assertStringIncludes(message({ command: ["a"], uri: "tcp://h:1" }), "not both");
+});
+
+Deno.test("a speech service command needs a non-empty program and no empty argument", () => {
+    const parse = (command: string[]) => configSchema.parse({ speech: { stt: { command } } });
+
+    parse(["stt"]);
+    assertThrows(() => parse([]));
+    assertThrows(() => parse([""]));
+    assertThrows(() => parse(["stt", ""]));
+});
+
+Deno.test("a speech service URI that isn't valid is rejected with the parser's message", () => {
+    const result = configSchema.safeParse({ speech: { tts: { uri: "http://host" } } });
+
+    assertEquals(result.success, false);
+    assertEquals(result.error?.issues.map((issue) => [issue.path.join("."), issue.message]), [[
+        "speech.tts.uri",
+        "Invalid service URI http://host: use tcp://host:port or unix:///path.",
+    ]]);
+});
+
+Deno.test("a speech service takes no other keys", () => {
+    assertThrows(() => configSchema.parse({ speech: { stt: { command: ["a"], url: "x" } } }));
+    assertThrows(() => configSchema.parse({ speech: { vad: { uri: "tcp://h:1" } } }));
 });
 
 Deno.test("committed JSON Schema is current", () => {

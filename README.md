@@ -13,8 +13,8 @@ through the [Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescrip
 models run as [Wyoming](https://github.com/OHF-Voice/wyoming) services in Python.
 
 For now you talk to it by text. It knows the time, does maths and keeps notes, and asks before
-saving or deleting one. Speech-to-text and text-to-speech work on their own but aren't wired into
-the core yet.
+saving or deleting one. Speech-to-text and text-to-speech work on their own, and the core can start
+them, but voice turns aren't wired up yet.
 
 To work on it, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -67,6 +67,21 @@ uv run lares-speech tts   # Piper with the jarvis-high voice, on tcp://127.0.0.1
 The first run downloads the model to `~/.cache/lares/models` (about 670 MB for STT and 114 MB for
 TTS). Models load on the first request and unload after two minutes without one. `--help` lists the
 options.
+
+The core can start the services and check them. Add them to `~/.config/lares/config.toml`:
+
+```toml
+[speech.stt]
+command = ["uv", "run", "lares-speech", "stt"]
+
+[speech.tts]
+uri = "tcp://127.0.0.1:10200"
+```
+
+With `command`, the core runs the program from its own working directory, adds `--uri` with a
+private unix socket, and stops it on exit. With `uri`, it connects to a service you run yourself. A
+TTS service must support streaming synthesis. `deno task lares serve` starts them and logs when each
+is ready.
 
 ## Layout
 

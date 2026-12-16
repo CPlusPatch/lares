@@ -4,6 +4,8 @@ import { loadConfig } from "../config/load.ts";
 import { createCore } from "../core.ts";
 import { endpointServer } from "../endpoint/server.ts";
 import { setUpLogging } from "../log.ts";
+import { startSpeech } from "../speech/services.ts";
+import { stopSignals } from "./signals.ts";
 
 /** `lares serve`: runs the core and its endpoint gateway until SIGINT or SIGTERM. */
 export const serveCommand = new Command()
@@ -16,16 +18,7 @@ export const serveCommand = new Command()
 
         const logger = getLogger(["lares", "cli"]);
         const core = createCore({ config });
-        const abort = new AbortController();
-        const stop = (): void => {
-            // A second signal skips the graceful shutdown.
-            if (abort.signal.aborted) Deno.exit(130);
-
-            abort.abort();
-        };
-
-        Deno.addSignalListener("SIGINT", stop);
-        Deno.addSignalListener("SIGTERM", stop);
+        const stop = stopSignals();
 
         if (Object.keys(config.endpoint.devices).length === 0) {
             logger.warning(
@@ -33,12 +26,41 @@ export const serveCommand = new Command()
             );
         }
 
+        const speech = startSpeech(config.speech);
+        let closing = false;
+
+        const watch = (kind: "stt" | "tts"): void => {
+            const service = speech[kind];
+
+            service?.ready.then(
+                () =>
+                    logger.info("The {kind} service is ready at {uri}", { kind, uri: service.uri }),
+                (error: Error) => {
+                    // Closing the services at shutdown ends the wait with an error.
+                    if (closing) return;
+
+                    logger.error("The {kind} service failed: {message}", {
+                        kind,
+                        message: error.message,
+                    });
+                },
+            );
+        };
+
         try {
-            await endpointServer({ core, endpoint: config.endpoint, signal: abort.signal })
+            watch("stt");
+            watch("tts");
+
+            await endpointServer({ core, endpoint: config.endpoint, signal: stop.signal })
                 .finished;
         } finally {
-            Deno.removeSignalListener("SIGINT", stop);
-            Deno.removeSignalListener("SIGTERM", stop);
-            core.close();
+            closing = true;
+
+            try {
+                core.close();
+            } finally {
+                await speech.close();
+                stop.dispose();
+            }
         }
     });

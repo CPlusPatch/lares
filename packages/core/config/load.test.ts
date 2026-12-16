@@ -131,6 +131,33 @@ Deno.test("LARES_* variables override the config file", async () => {
     assertEquals(config.confirmations.timeout_s, 10);
 });
 
+Deno.test("speech services come from the config file and the environment", async () => {
+    const env = { ...home, LARES_SPEECH__STT__URI: "tcp://127.0.0.1:10300" };
+    const { readTextFile } = fakeFiles({
+        "/home/u/.config/lares/config.toml": [
+            "[speech.tts]",
+            'command = ["uv", "run", "lares-speech", "tts"]',
+            "",
+        ].join("\n"),
+    });
+
+    const config = await loadConfig({ env, readTextFile });
+
+    assertEquals(config.speech, {
+        stt: { uri: "tcp://127.0.0.1:10300" },
+        tts: { command: ["uv", "run", "lares-speech", "tts"] },
+    });
+});
+
+Deno.test("a speech URI from the environment next to a command in the file throws", async () => {
+    const env = { ...home, LARES_SPEECH__STT__URI: "tcp://127.0.0.1:10300" };
+    const { readTextFile } = fakeFiles({
+        "/home/u/.config/lares/config.toml": '[speech.stt]\ncommand = ["x"]\n',
+    });
+
+    await assertRejects(() => loadConfig({ env, readTextFile }), Error, "not both");
+});
+
 Deno.test("a bad value throws and names its key", async () => {
     const { readTextFile } = fakeFiles({
         "/home/u/.config/lares/config.toml": '[brain]\ndefault_tier = "slow"\n',

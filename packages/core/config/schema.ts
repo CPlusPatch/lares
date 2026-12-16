@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { type JsonSchema, verdict } from "@lares/protocol";
 import { defaultModels } from "../brain/brain.ts";
+import { parseServiceUri } from "../speech/uri.ts";
 
 const brainTier = z.enum(["fast", "deep"]);
 
@@ -11,6 +12,29 @@ const classes = z.strictObject({
     egress: verdict.optional(),
     // Phase 1 has no speaker id, so destructive tools can't be allowed.
     destructive: z.literal("deny").optional(),
+});
+
+// Exactly one of `command` and `uri` is set. A refinement keeps the JSON Schema a plain object.
+const speechService = z.strictObject({
+    command: z.array(z.string().min(1)).min(1).optional(),
+    uri: z.string().optional(),
+}).superRefine((service, context) => {
+    if ((service.command === undefined) === (service.uri === undefined)) {
+        context.addIssue({
+            code: "custom",
+            message: service.command === undefined
+                ? "Set either `command` or `uri`."
+                : "Set either `command` or `uri`, not both.",
+        });
+    }
+
+    if (service.uri === undefined) return;
+
+    try {
+        parseServiceUri(service.uri);
+    } catch (error) {
+        context.addIssue({ code: "custom", path: ["uri"], message: (error as Error).message });
+    }
 });
 
 /** The config file: every section and key is optional, and defaults fill the gaps. */
@@ -44,6 +68,11 @@ export const configSchema = z.strictObject({
             z.string().min(1),
             z.strictObject({ token_sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
         ).default({}),
+    }).prefault({}),
+    // A missing service is off.
+    speech: z.strictObject({
+        stt: speechService.optional(),
+        tts: speechService.optional(),
     }).prefault({}),
 });
 
