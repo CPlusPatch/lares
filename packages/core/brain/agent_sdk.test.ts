@@ -113,6 +113,39 @@ Deno.test("after an abort no more deltas come out and it rejects with the reason
     assertEquals(error, reason);
 });
 
+Deno.test("after an abort it reads on to the result, whatever its subtype, and no further", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stop");
+    let read = 0;
+    const messages = async function* (): AsyncGenerator<SDKMessage> {
+        for (
+            const next of [text("a"), text("b"), result("error_during_execution"), text("late")]
+        ) {
+            read++;
+            yield next;
+        }
+    };
+
+    const error = await assertRejects(async () => {
+        for await (const _ of textDeltas(messages(), controller.signal)) {
+            controller.abort(reason);
+        }
+    });
+
+    assertEquals(error, reason);
+    assertEquals(read, 3);
+});
+
+Deno.test("a mirror error is not a delta and does not end the turn", async () => {
+    const messages = source([
+        message({ type: "system", subtype: "mirror_error", error: "disk full" }),
+        text("a"),
+        result("success"),
+    ]);
+
+    assertEquals(await collect(textDeltas(messages, new AbortController().signal)), ["a"]);
+});
+
 Deno.test("an SDK error thrown while aborted becomes the abort reason", async () => {
     const controller = new AbortController();
     const reason = new Error("stop");
@@ -132,17 +165,23 @@ type Call = Parameters<typeof query>[0];
 
 const fakeQuery = (calls: Call[], messages: readonly SDKMessage[] = []) => {
     let closed = 0;
+    let interrupted = 0;
     const run = ((params: Call) => {
         calls.push(params);
         const generator = source(messages) as ReturnType<typeof query>;
         generator.close = () => {
             closed++;
         };
+        generator.interrupt = () => {
+            interrupted++;
+
+            return Promise.resolve(undefined);
+        };
 
         return generator;
     }) as typeof query;
 
-    return { run, closed: () => closed };
+    return { run, closed: () => closed, interrupted: () => interrupted };
 };
 
 type ToolCall = { name: string; description: string; shape: unknown; handler: Handler };
@@ -224,7 +263,10 @@ Deno.test("the SDK runs outside any project and without auto memory", async () =
     await collect(brain.stream(turn()));
 
     assertEquals(calls[0].options?.cwd, "/");
-    assertEquals(calls[0].options?.settings, { autoMemoryEnabled: false });
+    assertEquals(calls[0].options?.settings, {
+        autoMemoryEnabled: false,
+        autoCompactWindow: 100_000,
+    });
     assertEquals(calls[0].options?.settingSources, []);
 });
 
@@ -249,28 +291,36 @@ Deno.test("each tier gets its model", async () => {
     }
 });
 
-Deno.test("aborting the turn aborts the controller given to the SDK", async () => {
+Deno.test("aborting the turn interrupts the query and leaves the controller alone", async () => {
     const calls: Call[] = [];
-    const { run } = fakeQuery(calls, [text("a"), text("b")]);
+    const { run, interrupted } = fakeQuery(calls, [
+        text("a"),
+        text("b"),
+        result("error_during_execution"),
+    ]);
     const controller = new AbortController();
     const reason = new Error("stop");
+    const seen: string[] = [];
     const brain = agentSdkBrain({ gateway, sdk: fakeSdk(run).sdk });
 
     const error = await assertRejects(async () => {
         for await (
-            const _ of brain.stream({
+            const delta of brain.stream({
                 turn_id: "t",
                 prompt: "p",
                 tier: "fast",
                 signal: controller.signal,
             })
         ) {
+            seen.push(delta);
             controller.abort(reason);
         }
     });
 
     assertEquals(error, reason);
-    assertEquals(calls[0].options?.abortController?.signal.reason, reason);
+    assertEquals(seen, ["a"]);
+    assertEquals(interrupted(), 1);
+    assertEquals(calls[0].options?.abortController?.signal.aborted, false);
 });
 
 Deno.test("a turn already aborted rejects without starting the SDK", async () => {
