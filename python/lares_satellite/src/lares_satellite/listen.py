@@ -2,26 +2,17 @@
 
 import argparse
 import wave
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Protocol
 
 import numpy as np
 
-from lares_models import ensure_model
-from lares_satellite.audio import FRAME_SAMPLES, SAMPLE_RATE, Microphone, check_devices
-from lares_satellite.config import (
-    SatelliteConfig,
-    load_config,
-    resolve_model,
-    resolve_personal_head,
-)
-from lares_satellite.models import OPENWAKEWORD, SILERO_VAD, STOCK_WAKE_WORDS
-from lares_satellite.vad import Endpointer, SileroVad, Status
-from lares_satellite.wake import WakeDetector, load_head
+from lares_satellite.audio import FRAME_S, FRAME_SAMPLES, SAMPLE_RATE, Microphone, check_devices
+from lares_satellite.setup import build_detector, build_endpointer, resolve_config
+from lares_satellite.vad import Endpointer, Status
 
-FRAME_S = FRAME_SAMPLES / SAMPLE_RATE
 NEAR_FLOOR = 0.1
 LEAD_IN_SAMPLES = 2 * SAMPLE_RATE
 TRAIL_SAMPLES = SAMPLE_RATE // 2
@@ -138,47 +129,6 @@ def say(text: str) -> None:
     print(text, flush=True)
 
 
-def resolve_config(args: argparse.Namespace) -> SatelliteConfig:
-    """Loads the config and applies the command line flags on top."""
-    config = load_config(args.config)
-    wake = config.wake
-    base = Path.cwd()
-
-    if args.threshold is not None:
-        wake = replace(wake, threshold=args.threshold)
-    if args.model is not None:
-        model = resolve_model(args.model, base, "--model")
-        wake = replace(wake, model=model, personal_head="")
-    if args.personal_head is not None:
-        head = resolve_personal_head(args.personal_head, base, "--personal-head")
-        wake = replace(wake, personal_head=head)
-
-    audio = config.audio
-    if args.device is not None:
-        audio = replace(audio, capture_device=args.device)
-
-    return replace(config, audio=audio, wake=wake)
-
-
-def build_detector(config: SatelliteConfig, cache_dir: Path) -> tuple[WakeDetector, str]:
-    """Returns the detector, downloading models if needed, and the name of its head."""
-    directory = ensure_model(OPENWAKEWORD, cache_dir)
-    wake = config.wake
-
-    if wake.personal_head:
-        head_path = Path(wake.personal_head)
-    elif wake.model in STOCK_WAKE_WORDS:
-        head_path = directory / STOCK_WAKE_WORDS[wake.model]
-    else:
-        head_path = Path(wake.model)
-
-    detector = WakeDetector(
-        directory / "melspectrogram.onnx", directory / "embedding_model.onnx", load_head(head_path)
-    )
-
-    return detector, head_path.name
-
-
 async def run(args: argparse.Namespace) -> None:
     config = resolve_config(args)
     recordings = [(path, read_wav(path)) for path in args.files]
@@ -190,15 +140,7 @@ async def run(args: argparse.Namespace) -> None:
 
         return
 
-    vad_dir = ensure_model(SILERO_VAD, args.cache_dir)
-    vad = config.vad
-    endpointer = Endpointer(
-        SileroVad(vad_dir / "silero_vad.onnx"),
-        threshold=vad.threshold,
-        silence_s=vad.silence_s,
-        start_timeout_s=vad.start_timeout_s,
-        max_s=vad.max_s,
-    )
+    endpointer = build_endpointer(config, args.cache_dir)
     device = config.audio.capture_device
     await check_devices(device)
 

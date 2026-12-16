@@ -14,7 +14,7 @@ models run as [Wyoming](https://github.com/OHF-Voice/wyoming) services in Python
 
 It knows the time, does maths and keeps notes, and asks before saving or deleting one. The core
 takes voice from endpoints with a microphone and speaks on those with a speaker, once the speech
-services are configured. The only endpoint so far is a text chat.
+services are configured. The endpoints so far are a text chat and a desktop satellite.
 
 To work on it, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -111,16 +111,61 @@ deno task lares say "Good evening." --out hello.wav
 
 ## Desktop satellite
 
-The satellite will be the desktop's voice endpoint. For now it listens for the wake word on your
-microphone and doesn't connect to the core. Run it from inside `nix develop`, which provides
-PipeWire's command line tools:
+The satellite is the desktop's voice endpoint. It listens for the wake word, sends what you say to
+the core and plays the reply. Run it from inside `nix develop`, which provides PipeWire's command
+line tools, `playerctl` and `wpctl`.
+
+Set it up once:
+
+1. Make a token named after the desktop's hostname (or `[core] device` in the satellite's config),
+   and add the snippet it prints to the core's config:
+
+   ```sh
+   deno task lares token "$(hostname)"
+   ```
+
+2. Put the token in a file only you can read, and name it in `~/.config/lares/satellite.toml`.
+   `LARES_TOKEN` works too.
+
+   ```sh
+   echo lrs_... > ~/.config/lares/satellite.token
+   chmod 600 ~/.config/lares/satellite.token
+   ```
+
+   ```toml
+   [core]
+   token_file = "satellite.token" # relative to satellite.toml
+   ```
+
+3. Configure `[speech.stt]` and `[speech.tts]` in the core, as in
+   [Speech services](#speech-services).
+
+Then start the core and the satellite:
+
+```sh
+deno task lares serve
+uv run lares-satellite run
+```
+
+The first run downloads the wake word and voice activity models (about 6 MB) to
+`~/.cache/lares/models`.
+
+- Say the wake word ("hey jarvis"), then your request. A chime tells you it's listening.
+- After a reply, it listens for a follow-up without the wake word: 4 seconds after a statement and 6
+  after a question or a confirmation. When nothing is said, it plays a closing chime and goes back
+  to waiting for the wake word.
+- The wake word interrupts Lares while it thinks or speaks.
+- While you talk, other audio fades out and players pause. Both come back when the conversation
+  ends, and also when the satellite exits. `on_wake = "duck"` only lowers the volume, and `"off"`
+  leaves other audio alone.
+
+`listen` shows wake word scores without connecting to the core, to pick a threshold:
 
 ```sh
 uv run lares-satellite listen
 ```
 
-The first run downloads the wake word and voice activity models (about 6 MB) to
-`~/.cache/lares/models`. It prints what it hears:
+It prints what it hears:
 
 ```text
 19:22:05  near  0.41
@@ -148,15 +193,25 @@ uv run lares-satellite listen --threshold 0.7 recordings/*.wav
 ```
 
 Settings live in `~/.config/lares/satellite.toml`. The flags `--config`, `--threshold`, `--model`,
-`--personal-head` and `--device` override it. These are the defaults:
+`--personal-head` and `--device` override it, for both commands. `run` also takes `--url`. These are
+the defaults:
 
 ```toml
+[core]
+url = "ws://127.0.0.1:7770"
+device = "" # must match the name the token was made for, "" is the hostname
+token_file = "" # relative to satellite.toml
+
 [audio]
 capture_device = "" # a PipeWire node.name, "" is the default source
-playback_device = ""
+playback_device = "" # same, "" is the default sink
+echo_cancellation = "none" # what the core is told: none, basic or good
+playback_tail_s = 0.5 # how long to ignore the microphone after the chime that opens a follow-up window
+chimes = true
 
 [wake]
 model = "hey_jarvis" # or the path to an openWakeWord .onnx head
+phrase = "hey jarvis" # what the model listens for, so the core can strip it from your request
 personal_head = "" # the path to a personal head .npz, used instead of model
 threshold = 0.5
 
@@ -165,6 +220,14 @@ threshold = 0.5
 silence_s = 0.5 # silence that ends an utterance
 start_timeout_s = 5.0 # how long to wait for speech after the wake word
 max_s = 15.0 # the longest utterance, counted from the wake word
+
+[media]
+on_wake = "fade" # fade, duck or off
+duck_level = 0.4 # the volume fraction left by duck
+
+[follow_up]
+question_s = 6.0 # listening time after a question or a wake word with no request, 0 for none
+reply_s = 4.0 # listening time after a statement, 0 for none
 ```
 
 A personal head is trained on one voice, so it needs its own threshold. Don't reuse the one you
@@ -181,7 +244,7 @@ picked for the stock model.
 | `packages/endpoint-web`   | Browser endpoint (empty for now)         |
 | `python/lares_models`     | Model downloader shared by Python code   |
 | `python/lares_speech`     | Speech services                          |
-| `python/lares_satellite`  | Desktop endpoint (wake word, so far)     |
+| `python/lares_satellite`  | Desktop voice endpoint                   |
 | `python/lares_wake_train` | Wake word training (empty for now)       |
 | `tests/replay`            | Recorded utterances and expected results |
 | `lint/`                   | Extra lint rules                         |
