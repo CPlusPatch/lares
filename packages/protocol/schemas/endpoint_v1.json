@@ -214,6 +214,10 @@
                                 "cancelled",
                                 "failed"
                             ]
+                        },
+                        "ends_conversation": {
+                            "type": "boolean",
+                            "const": true
                         }
                     },
                     "required": [

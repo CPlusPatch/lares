@@ -27,6 +27,12 @@ const endpointExamples: Record<string, unknown> = {
 const coreExamples: Record<string, unknown> = {
     welcome: { type: "welcome", v: 1, session_id: "s1" },
     turn_state: { type: "turn_state", turn_id: "t1", state: "thinking" },
+    "turn_state done that ends the conversation": {
+        type: "turn_state",
+        turn_id: "t1",
+        state: "done",
+        ends_conversation: true,
+    },
     reply_delta: { type: "reply_delta", turn_id: "t1", text: "Hello" },
     confirmation_request: {
         type: "confirmation_request",
@@ -80,6 +86,11 @@ const invalid: [string, string, unknown][] = [
     ["empty required string", "endpoint", { type: "text", text: "" }],
     ["extra key", "endpoint", { type: "text", text: "hi", extra: 1 }],
     ["bad enum value", "core", { type: "turn_state", turn_id: "t1", state: "sleeping" }],
+    [
+        "turn_state with ends_conversation false",
+        "core",
+        { type: "turn_state", turn_id: "t1", state: "done", ends_conversation: false },
+    ],
     ["core message sent as endpoint message", "endpoint", coreExamples.welcome],
     ["endpoint message sent as core message", "core", endpointExamples.text],
     [

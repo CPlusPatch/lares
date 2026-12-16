@@ -120,6 +120,8 @@ export const turnState = z.strictObject({
     type: z.literal("turn_state"),
     turn_id: id,
     state: turnStateName,
+    /** Comes only with `done`: the endpoint should not listen for a follow-up. */
+    ends_conversation: z.literal(true).optional(),
 });
 export type TurnState = z.infer<typeof turnState>;
 
