@@ -3,7 +3,9 @@ name = "lares-speech"
 version = "0.0.0"
 description = "Wyoming services for speech-to-text, text-to-speech, turn detection and speaker identification."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "wyoming>=1.12.0",
+]
 
 [project.scripts]
 lares-speech = "lares_speech.__main__:main"

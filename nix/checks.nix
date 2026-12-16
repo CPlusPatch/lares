@@ -41,6 +41,7 @@ in
   # The PyPI pyright downloads its Node package at runtime, so use nixpkgs' pyright with the venv's
   # interpreter and packages.
   pyright = pythonCheck "pyright" "${pkgs.lib.getExe pkgs.pyright} --pythonpath ${python-env}/bin/python";
+  pytest = pythonCheck "pytest" "timeout --kill-after=10 600 pytest";
 
   nix-fmt = pkgs.runCommand "nix-fmt" { nativeBuildInputs = [ pkgs.nixfmt ]; } ''
     nixfmt --check ${../flake.nix} ${../nix}/*.nix

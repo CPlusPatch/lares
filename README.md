@@ -30,7 +30,7 @@ for a yes or no first.
 deno install            # vendor TypeScript dependencies
 uv sync --all-packages  # create .venv with every Python package
 deno task test
-uv run ruff check && uv run pyright
+uv run ruff check && uv run pyright && uv run pytest
 nix flake check         # everything CI runs
 ```
 
