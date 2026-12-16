@@ -2,6 +2,7 @@
   pkgs,
   src,
   linked-deps,
+  python-env,
 }:
 let
   # Runs a deno.json task in a read-only copy of the source and its vendored dependencies, so a
@@ -18,19 +19,13 @@ let
       touch $out
     '';
 
-  pythonSrc = pkgs.lib.fileset.toSource {
-    root = ../.;
-    fileset = pkgs.lib.fileset.unions [
-      ../pyproject.toml
-      ../python
-    ];
-  };
-
-  # Runs a command over the Python workspace with nixpkgs' copy of the tool.
+  # Runs a command over a writable copy of the Python workspace with the tools of the uv.lock venv.
   pythonCheck =
-    name: tool: command:
-    pkgs.runCommand name { nativeBuildInputs = [ tool ]; } ''
-      cd ${pythonSrc}
+    name: command:
+    pkgs.runCommand name { nativeBuildInputs = [ python-env ]; } ''
+      cp -r --no-preserve=mode ${python-env.src} "$TMPDIR/lares"
+      cd "$TMPDIR/lares"
+      export HOME="$TMPDIR"
       ${command}
       touch $out
     '';
@@ -41,12 +36,11 @@ in
   typecheck = denoTask "typecheck" "check";
   test = denoTask "test" "test";
 
-  ruff-format = pythonCheck "ruff-format" pkgs.ruff "ruff format --check --no-cache";
-  ruff-lint = pythonCheck "ruff-lint" pkgs.ruff "ruff check --no-cache";
-  # The packages have no dependencies yet, so pyright needs only the interpreter, not uv's venv.
-  pyright = pythonCheck "pyright" pkgs.pyright ''
-    HOME=$TMPDIR pyright --pythonpath ${pkgs.python312.interpreter}
-  '';
+  ruff-format = pythonCheck "ruff-format" "ruff format --check --no-cache";
+  ruff-lint = pythonCheck "ruff-lint" "ruff check --no-cache";
+  # The PyPI pyright downloads its Node package at runtime, so use nixpkgs' pyright with the venv's
+  # interpreter and packages.
+  pyright = pythonCheck "pyright" "${pkgs.lib.getExe pkgs.pyright} --pythonpath ${python-env}/bin/python";
 
   nix-fmt = pkgs.runCommand "nix-fmt" { nativeBuildInputs = [ pkgs.nixfmt ]; } ''
     nixfmt --check ${../flake.nix} ${../nix}/*.nix

@@ -12,6 +12,7 @@ members = ["python/*"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+src = ["python/*/src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "RUF"]
@@ -21,10 +22,17 @@ include = ["python"]
 venvPath = "."
 venv = ".venv"
 typeCheckingMode = "standard"
+# Standard mode only hints at deprecated APIs, which never fails a check.
+reportDeprecated = "error"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["python/*/tests"]
 
 [dependency-groups]
 dev = [
     "pyright>=1.1.414",
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "ruff>=0.17.7",
 ]

@@ -1,10 +1,36 @@
 {
   description = "Lares: a household voice assistant";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+
+    pyproject-nix = {
+      url = "github:pyproject-nix/pyproject.nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    uv2nix = {
+      url = "github:pyproject-nix/uv2nix";
+      inputs.pyproject-nix.follows = "pyproject-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    pyproject-build-systems = {
+      url = "github:pyproject-nix/build-system-pkgs";
+      inputs.pyproject-nix.follows = "pyproject-nix";
+      inputs.uv2nix.follows = "uv2nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
 
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      pyproject-nix,
+      uv2nix,
+      pyproject-build-systems,
+    }:
     let
       systems = [
         "x86_64-linux"
@@ -19,6 +45,9 @@
       packages = forAllSystems (pkgs: rec {
         deps = pkgs.callPackage ./nix/deps.nix { };
         linked-deps = pkgs.callPackage ./nix/linked-deps.nix { inherit deps; };
+        python-env = pkgs.callPackage ./nix/python.nix {
+          inherit pyproject-nix uv2nix pyproject-build-systems;
+        };
       });
 
       devShells = forAllSystems (pkgs: {
@@ -30,7 +59,7 @@
         import ./nix/checks.nix {
           inherit pkgs;
           src = self;
-          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) linked-deps;
+          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) linked-deps python-env;
         }
       );
     };
