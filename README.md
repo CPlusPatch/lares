@@ -109,6 +109,67 @@ deno task lares transcribe recording.wav
 deno task lares say "Good evening." --out hello.wav
 ```
 
+## Desktop satellite
+
+The satellite will be the desktop's voice endpoint. For now it listens for the wake word on your
+microphone and doesn't connect to the core. Run it from inside `nix develop`, which provides
+PipeWire's command line tools:
+
+```sh
+uv run lares-satellite listen
+```
+
+The first run downloads the wake word and voice activity models (about 6 MB) to
+`~/.cache/lares/models`. It prints what it hears:
+
+```text
+19:22:05  near  0.41
+19:22:31  wake  0.93
+19:22:34  heard 2.1 s
+```
+
+- `wake` is a score at or above the threshold. The satellite then waits for you to finish speaking.
+- `near` is a score that peaked between 0.1 and the threshold, with its highest value.
+- `heard` is how long after the wake word you stopped speaking. `no speech` means you didn't speak.
+
+To pick a threshold, say the wake word a few times and talk or play audio as you normally would. Set
+the threshold above the highest `near` scores from normal sound and below the `wake` scores you want
+to catch. To score recordings instead, pass WAV files (16 kHz mono, 16-bit). Each line shows the
+peak score, and the last line counts how many would wake:
+
+```sh
+uv run lares-satellite listen --threshold 0.7 recordings/*.wav
+```
+
+```text
+0.97  yes  recordings/one.wav
+0.31  no   recordings/two.wav
+1 of 2 would wake at 0.7
+```
+
+Settings live in `~/.config/lares/satellite.toml`. The flags `--config`, `--threshold`, `--model`,
+`--personal-head` and `--device` override it. These are the defaults:
+
+```toml
+[audio]
+capture_device = "" # a PipeWire node.name, "" is the default source
+playback_device = ""
+
+[wake]
+model = "hey_jarvis" # or the path to an openWakeWord .onnx head
+personal_head = "" # the path to a personal head .npz, used instead of model
+threshold = 0.5
+
+[vad]
+threshold = 0.5
+silence_s = 0.5 # silence that ends an utterance
+start_timeout_s = 5.0 # how long to wait for speech after the wake word
+max_s = 15.0 # the longest utterance, counted from the wake word
+```
+
+A personal head is trained on one voice, so it needs its own threshold. Don't reuse the one you
+picked for the stock model.
+
 ## Layout
 
 | Path                      | What's in it                             |
@@ -120,7 +181,7 @@ deno task lares say "Good evening." --out hello.wav
 | `packages/endpoint-web`   | Browser endpoint (empty for now)         |
 | `python/lares_models`     | Model downloader shared by Python code   |
 | `python/lares_speech`     | Speech services                          |
-| `python/lares_satellite`  | Desktop endpoint (empty for now)         |
+| `python/lares_satellite`  | Desktop endpoint (wake word, so far)     |
 | `python/lares_wake_train` | Wake word training (empty for now)       |
 | `tests/replay`            | Recorded utterances and expected results |
 | `lint/`                   | Extra lint rules                         |

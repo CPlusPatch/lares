@@ -30,7 +30,8 @@ A few tests don't run by default:
 - `deno task test:live` talks to the real Agent SDK on Haiku, so it needs network and a Claude Code
   login. Set `LARES_LIVE_RUNS=5` to repeat each test and catch flaky ones.
 - The speech tests on real models skip until the model is in the cache. Running `lares-speech stt`
-  or `lares-speech tts` once downloads it.
+  or `lares-speech tts` once downloads it. The satellite's skip until `lares-satellite listen` has
+  run once.
 
 ## Replay
 
