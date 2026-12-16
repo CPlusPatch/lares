@@ -36,6 +36,24 @@ const migrations: readonly string[] = [
         error TEXT
     );
     `,
+    `
+    CREATE TABLE conversations (
+        id TEXT PRIMARY KEY,
+        owner TEXT NOT NULL,
+        last_used_at TEXT NOT NULL
+    );
+
+    CREATE INDEX conversations_latest ON conversations (owner, last_used_at);
+
+    CREATE TABLE conversation_entries (
+        id INTEGER PRIMARY KEY,
+        conversation_id TEXT NOT NULL REFERENCES conversations (id),
+        uuid TEXT,
+        type TEXT NOT NULL,
+        entry TEXT NOT NULL,
+        UNIQUE (conversation_id, uuid)
+    );
+    `,
 ];
 
 /** Runs the migrations the database has not seen yet. Throws if the database is newer than the code. */
