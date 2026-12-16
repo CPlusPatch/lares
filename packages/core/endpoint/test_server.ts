@@ -1,5 +1,7 @@
+import { Validator } from "@cfworker/json-schema";
 import { type CoreMessage, protocolVersion } from "@lares/protocol";
 import { assert } from "@std/assert";
+import committed from "../../protocol/schemas/endpoint_v1.json" with { type: "json" };
 import type { Brain } from "../brain/brain.ts";
 import { fakeBrain } from "../brain/fake.ts";
 import { type Config, loadConfig } from "../config/load.ts";
@@ -60,9 +62,9 @@ export const rememberBrain = (gateway: ToolGateway): Brain => ({
     },
 });
 
-/** Polls until `condition` holds, and fails the test if it never does. */
-export const until = async (condition: () => boolean): Promise<void> => {
-    for (let i = 0; i < 1000 && !condition(); i++) {
+/** Polls until `condition` holds, and fails the test if it doesn't within `timeoutMs`. */
+export const until = async (condition: () => boolean, timeoutMs = 2000): Promise<void> => {
+    for (let i = 0; i < timeoutMs / 2 && !condition(); i++) {
         await new Promise((resolve) => setTimeout(resolve, 2));
     }
     assert(condition(), "timed out waiting");
@@ -74,14 +76,17 @@ export type Client = {
     closed: { code: number } | undefined;
     send: (message: unknown) => void;
     sendRaw: (data: string | Uint8Array<ArrayBuffer>) => void;
-    waitFor: (condition: (messages: CoreMessage[]) => boolean) => Promise<void>;
+    waitFor: (
+        condition: (messages: CoreMessage[]) => boolean,
+        timeoutMs?: number,
+    ) => Promise<void>;
     waitClosed: () => Promise<number>;
 };
 
 /** Runs `run` against a server on a free port, then shuts everything down. */
 export const withServer = async (
     options: {
-        brain: (gateway: ToolGateway) => Brain;
+        brain?: (gateway: ToolGateway) => Brain;
         helloTimeoutMs?: number;
         config?: Config;
     },
@@ -103,7 +108,7 @@ export const withServer = async (
             closed: undefined,
             send: (message) => socket.send(JSON.stringify(message)),
             sendRaw: (data) => socket.send(data),
-            waitFor: (condition) => until(() => condition(client.messages)),
+            waitFor: (condition, timeoutMs) => until(() => condition(client.messages), timeoutMs),
             waitClosed: async () => {
                 await until(() => client.closed !== undefined);
 
@@ -126,6 +131,43 @@ export const withServer = async (
         await until(() => sockets.every((socket) => socket.readyState === WebSocket.CLOSED));
         await server.shutdown();
         core.close();
+    }
+};
+
+const validator = new Validator(
+    { ...committed, $ref: "#/$defs/core_message" } as ConstructorParameters<typeof Validator>[0],
+);
+
+/** Like `withServer`, and fails the test if a message a client received breaks the schema. */
+export const withE2eServer = async (
+    options: Parameters<typeof withServer>[0],
+    run: Parameters<typeof withServer>[1],
+): Promise<void> => {
+    const clients: Client[] = [];
+
+    await withServer(options, async (connect, core, url) => {
+        await run(
+            async () => {
+                const client = await connect();
+
+                clients.push(client);
+
+                return client;
+            },
+            core,
+            url,
+        );
+    });
+
+    for (const message of clients.flatMap((client) => client.messages)) {
+        const result = validator.validate(message);
+
+        assert(
+            result.valid,
+            `${JSON.stringify(message)} breaks the schema: ${
+                result.errors.map((error) => `${error.instanceLocation}: ${error.error}`).join("; ")
+            }`,
+        );
     }
 };
 

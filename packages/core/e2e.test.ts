@@ -1,7 +1,5 @@
-import { Validator } from "@cfworker/json-schema";
 import type { CoreMessage } from "@lares/protocol";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import committed from "../protocol/schemas/endpoint_v1.json" with { type: "json" };
 import { fakeBrain } from "./brain/fake.ts";
 import { runChat } from "./cli/chat.ts";
 import {
@@ -12,51 +10,8 @@ import {
     rememberBrain,
     token,
     until,
-    withServer,
+    withE2eServer,
 } from "./endpoint/test_server.ts";
-
-const validator = new Validator(
-    { ...committed, $ref: "#/$defs/core_message" } as ConstructorParameters<typeof Validator>[0],
-);
-
-type Options = Parameters<typeof withServer>[0];
-
-/** Like `withServer`, and fails the test if a message a client received breaks the schema. */
-const withE2eServer = async (
-    options: Options,
-    run: (
-        connect: () => Promise<Client>,
-        core: Parameters<Parameters<typeof withServer>[1]>[1],
-        url: string,
-    ) => Promise<void>,
-): Promise<void> => {
-    const clients: Client[] = [];
-
-    await withServer(options, async (connect, core, url) => {
-        await run(
-            async () => {
-                const client = await connect();
-
-                clients.push(client);
-
-                return client;
-            },
-            core,
-            url,
-        );
-    });
-
-    for (const message of clients.flatMap((client) => client.messages)) {
-        const result = validator.validate(message);
-
-        assert(
-            result.valid,
-            `${JSON.stringify(message)} breaks the schema: ${
-                result.errors.map((error) => `${error.instanceLocation}: ${error.error}`).join("; ")
-            }`,
-        );
-    }
-};
 
 const states = (client: Client): string[] =>
     client.messages.flatMap((m) => m.type === "turn_state" ? [m.state] : []);
