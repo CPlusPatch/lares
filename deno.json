@@ -16,7 +16,8 @@
         "lint": "deno lint",
         "check": "deno check",
         "test": "deno test --parallel",
-        "lares": "deno run packages/core/main.ts"
+        "lares": "deno run packages/core/main.ts",
+        "brain-smoke": "deno run -A packages/core/brain/smoke.ts"
     },
     "fmt": {
         "indentWidth": 4,
