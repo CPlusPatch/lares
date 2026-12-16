@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from lares_speech.models import JARVIS_HIGH, default_cache_dir, is_cached, model_dir
+from lares_models import default_cache_dir, is_cached, model_dir
+from lares_speech.models import JARVIS_HIGH
 from lares_speech.tts import PiperSynthesizer, piper_sample_rate
 
 pytestmark = pytest.mark.skipif(

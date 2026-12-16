@@ -22,8 +22,8 @@ from wyoming.tts import (
     SynthesizeStopped,
 )
 
+from lares_models import ModelSpec
 from lares_speech.idle import IdleModel
-from lares_speech.models import ModelSpec
 
 log = logging.getLogger(__name__)
 

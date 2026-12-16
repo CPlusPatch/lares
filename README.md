@@ -118,6 +118,7 @@ deno task lares say "Good evening." --out hello.wav
 | `packages/tools-*`        | MCP tool servers (empty for now)         |
 | `packages/dashboard`      | Web UI (empty for now)                   |
 | `packages/endpoint-web`   | Browser endpoint (empty for now)         |
+| `python/lares_models`     | Model downloader shared by Python code   |
 | `python/lares_speech`     | Speech services                          |
 | `python/lares_satellite`  | Desktop endpoint (empty for now)         |
 | `python/lares_wake_train` | Wake word training (empty for now)       |

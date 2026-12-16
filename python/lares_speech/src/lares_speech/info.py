@@ -4,12 +4,13 @@ from importlib.metadata import version
 
 from wyoming.info import AsrModel, AsrProgram, Attribution, Info, TtsProgram, TtsVoice
 
-from lares_speech.models import HF_URL, ModelSpec
+from lares_models import HF_URL
+from lares_speech.models import SpeechModel
 
 ATTRIBUTION = Attribution(name="Lares", url="https://github.com/CPlusPatch/lares")
 
 
-def stt_info(spec: ModelSpec) -> Info:
+def stt_info(spec: SpeechModel) -> Info:
     return Info(
         asr=[
             AsrProgram(
@@ -33,7 +34,7 @@ def stt_info(spec: ModelSpec) -> Info:
     )
 
 
-def tts_info(spec: ModelSpec) -> Info:
+def tts_info(spec: SpeechModel) -> Info:
     return Info(
         tts=[
             TtsProgram(

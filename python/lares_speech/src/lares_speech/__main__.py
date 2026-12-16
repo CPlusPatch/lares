@@ -7,15 +7,10 @@ import sys
 from functools import partial
 from pathlib import Path
 
+from lares_models import ModelError, default_cache_dir, ensure_model
 from lares_speech.idle import IdleModel
 from lares_speech.info import stt_info, tts_info
-from lares_speech.models import (
-    JARVIS_HIGH,
-    PARAKEET_V3,
-    ModelError,
-    default_cache_dir,
-    ensure_model,
-)
+from lares_speech.models import JARVIS_HIGH, PARAKEET_V3
 from lares_speech.server import serve
 from lares_speech.stt import SherpaRecognizer, SttHandler
 from lares_speech.tts import PiperSynthesizer, TtsHandler, piper_sample_rate

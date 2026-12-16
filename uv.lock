@@ -4,6 +4,7 @@ requires-python = ">=3.12"
 
 [manifest]
 members = [
+    "lares-models",
     "lares-satellite",
     "lares-speech",
     "lares-wake-train",
@@ -38,6 +39,11 @@ wheels = [
 ]
 
 [[package]]
+name = "lares-models"
+version = "0.0.0"
+source = { editable = "python/lares_models" }
+
+[[package]]
 name = "lares-satellite"
 version = "0.0.0"
 source = { editable = "python/lares_satellite" }
@@ -47,6 +53,7 @@ name = "lares-speech"
 version = "0.0.0"
 source = { editable = "python/lares_speech" }
 dependencies = [
+    { name = "lares-models" },
     { name = "numpy" },
     { name = "piper-tts" },
     { name = "sherpa-onnx" },
@@ -55,6 +62,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "lares-models", editable = "python/lares_models" },
     { name = "numpy", specifier = ">=2" },
     { name = "piper-tts", specifier = ">=1.9.2" },
     { name = "sherpa-onnx", specifier = ">=2.0.4" },

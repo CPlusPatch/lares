@@ -5,8 +5,7 @@ import numpy as np
 import pytest
 from wyoming.audio import AudioChunk, AudioChunkConverter
 
-from lares_speech.models import (
-    PARAKEET_V3,
+from lares_models import (
     ModelFile,
     default_cache_dir,
     download_file,
@@ -14,6 +13,7 @@ from lares_speech.models import (
     is_cached,
     model_dir,
 )
+from lares_speech.models import PARAKEET_V3
 from lares_speech.stt import SherpaRecognizer
 
 EN_WAV = ModelFile(

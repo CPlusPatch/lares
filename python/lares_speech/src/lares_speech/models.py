@@ -1,45 +1,38 @@
-"""Pinned model files, downloaded from Hugging Face and verified by size and SHA-256."""
+"""The speech models Lares pins, and their Hugging Face provenance."""
 
-import hashlib
-import http.client
-import logging
-import os
-import time
-import urllib.request
 from dataclasses import dataclass
-from pathlib import Path
 
-log = logging.getLogger(__name__)
-
-HF_URL = "https://huggingface.co"
-CHUNK_SIZE = 1 << 20
-PROGRESS_INTERVAL = 5.0
-REQUEST_TIMEOUT = 30.0
-MB = 1_000_000
-
-
-class ModelError(Exception):
-    pass
+from lares_models import ModelFile, ModelSpec, hugging_face_url
 
 
 @dataclass(frozen=True)
-class ModelFile:
-    path: str
-    sha256: str
-    size: int
-
-
-@dataclass(frozen=True)
-class ModelSpec:
-    name: str
-    kind: str
+class SpeechModel(ModelSpec):
     repo: str
     revision: str
-    files: tuple[ModelFile, ...]
     languages: tuple[str, ...]
 
 
-PARAKEET_V3 = ModelSpec(
+def _speech_model(
+    *,
+    name: str,
+    kind: str,
+    repo: str,
+    revision: str,
+    files: tuple[ModelFile, ...],
+    languages: tuple[str, ...],
+) -> SpeechModel:
+    return SpeechModel(
+        name=name,
+        kind=kind,
+        url=hugging_face_url(repo, revision),
+        files=files,
+        repo=repo,
+        revision=revision,
+        languages=languages,
+    )
+
+
+PARAKEET_V3 = _speech_model(
     name="parakeet-tdt-0.6b-v3-int8",
     kind="stt",
     repo="csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
@@ -72,7 +65,7 @@ PARAKEET_V3 = ModelSpec(
     ),
 )
 
-JARVIS_HIGH = ModelSpec(
+JARVIS_HIGH = _speech_model(
     name="jarvis-high",
     kind="tts",
     repo="jgkawell/jarvis",
@@ -91,94 +84,3 @@ JARVIS_HIGH = ModelSpec(
     ),
     languages=("en",),
 )
-
-
-def default_cache_dir() -> Path:
-    cache_home = os.environ.get("XDG_CACHE_HOME")
-    base = Path(cache_home) if cache_home else Path.home() / ".cache"
-
-    return base / "lares" / "models"
-
-
-def model_dir(spec: ModelSpec, cache_dir: Path) -> Path:
-    return cache_dir / spec.kind / spec.name
-
-
-def file_url(spec: ModelSpec, path: str, base_url: str = HF_URL) -> str:
-    return f"{base_url}/{spec.repo}/resolve/{spec.revision}/{path}"
-
-
-def is_cached(spec: ModelSpec, cache_dir: Path) -> bool:
-    return not _missing(spec, model_dir(spec, cache_dir))
-
-
-def ensure_model(spec: ModelSpec, cache_dir: Path, base_url: str = HF_URL) -> Path:
-    directory = model_dir(spec, cache_dir)
-    missing = _missing(spec, directory)
-    if not missing:
-        return directory
-
-    directory.mkdir(parents=True, exist_ok=True)
-    total = sum(file.size for file in missing)
-    log.info("Downloading %s (%.0f MB) to %s", spec.name, total / MB, directory)
-
-    for file in missing:
-        download_file(file_url(spec, file.path, base_url), directory / file.path, file)
-
-    return directory
-
-
-def download_file(url: str, dest: Path, file: ModelFile) -> None:
-    """Fetches `url` to `dest` if its size and SHA-256 match `file`, else raises `ModelError`."""
-    part = dest.with_name(dest.name + ".part")
-    digest = hashlib.sha256()
-    done = 0
-    last_log = time.monotonic()
-    dest.parent.mkdir(parents=True, exist_ok=True)
-
-    try:
-        with (
-            urllib.request.urlopen(url, timeout=REQUEST_TIMEOUT) as response,
-            part.open("wb") as out,
-        ):
-            while chunk := response.read(CHUNK_SIZE):
-                out.write(chunk)
-                digest.update(chunk)
-                done += len(chunk)
-
-                if time.monotonic() - last_log >= PROGRESS_INTERVAL:
-                    _log_progress(file, done)
-                    last_log = time.monotonic()
-    except (OSError, http.client.HTTPException) as error:
-        part.unlink(missing_ok=True)
-        raise ModelError(f"Could not download {file.path} from {url}: {error}") from error
-
-    actual = digest.hexdigest()
-    if done != file.size or actual != file.sha256:
-        part.unlink(missing_ok=True)
-        raise ModelError(
-            f"{file.path} is {done} bytes with sha256 {actual}, "
-            f"expected {file.size} bytes with sha256 {file.sha256}"
-        )
-
-    os.replace(part, dest)
-    _log_progress(file, done)
-
-
-def _missing(spec: ModelSpec, directory: Path) -> list[ModelFile]:
-    return [
-        file
-        for file in spec.files
-        if not (directory / file.path).is_file()
-        or (directory / file.path).stat().st_size != file.size
-    ]
-
-
-def _log_progress(file: ModelFile, done: int) -> None:
-    log.info(
-        "%s: %.0f%% (%.0f / %.0f MB)",
-        file.path,
-        100 * done / file.size,
-        done / MB,
-        file.size / MB,
-    )

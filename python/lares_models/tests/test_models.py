@@ -7,24 +7,22 @@ from pathlib import Path
 
 import pytest
 
-from lares_speech.models import ModelError, ModelFile, ModelSpec, ensure_model, model_dir
+from lares_models import ModelError, ModelFile, ModelSpec, ensure_model, model_dir
 
 REPO = "owner/tiny"
 REVISION = "abc123"
 CONTENTS = {"a.bin": b"first file", "sub/b.txt": b"second"}
 
 
-def fake_spec(contents: dict[str, bytes] = CONTENTS) -> ModelSpec:
+def fake_spec(url: str, contents: dict[str, bytes] = CONTENTS) -> ModelSpec:
     return ModelSpec(
         name="tiny",
         kind="stt",
-        repo=REPO,
-        revision=REVISION,
+        url=url,
         files=tuple(
             ModelFile(path, hashlib.sha256(data).hexdigest(), len(data))
             for path, data in contents.items()
         ),
-        languages=("en",),
     )
 
 
@@ -52,7 +50,10 @@ class HuggingFace:
                 pass
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        self.url = f"http://127.0.0.1:{self.server.server_port}/{REPO}/resolve/{REVISION}"
+
+    def spec(self) -> ModelSpec:
+        return fake_spec(self.url)
 
 
 @pytest.fixture
@@ -69,13 +70,13 @@ def hub() -> Iterator[HuggingFace]:
 
 
 def test_model_dir_is_grouped_by_kind(tmp_path: Path) -> None:
-    spec = dataclasses.replace(fake_spec(), kind="tts")
+    spec = dataclasses.replace(fake_spec("http://unused"), kind="tts")
 
     assert model_dir(spec, tmp_path) == tmp_path / "tts" / "tiny"
 
 
 def test_ensure_model_downloads_and_places_files(hub: HuggingFace, tmp_path: Path) -> None:
-    directory = ensure_model(fake_spec(), tmp_path, hub.url)
+    directory = ensure_model(hub.spec(), tmp_path)
 
     assert directory == tmp_path / "stt" / "tiny"
     for path, data in CONTENTS.items():
@@ -86,20 +87,20 @@ def test_ensure_model_downloads_and_places_files(hub: HuggingFace, tmp_path: Pat
 def test_ensure_model_skips_files_that_exist_with_the_right_size(
     hub: HuggingFace, tmp_path: Path
 ) -> None:
-    ensure_model(fake_spec(), tmp_path, hub.url)
+    ensure_model(hub.spec(), tmp_path)
     requests = len(hub.requests)
 
-    ensure_model(fake_spec(), tmp_path, hub.url)
+    ensure_model(hub.spec(), tmp_path)
 
     assert len(hub.requests) == requests
 
 
 def test_ensure_model_fetches_only_the_missing_file(hub: HuggingFace, tmp_path: Path) -> None:
-    directory = ensure_model(fake_spec(), tmp_path, hub.url)
+    directory = ensure_model(hub.spec(), tmp_path)
     (directory / "a.bin").unlink()
     hub.requests.clear()
 
-    ensure_model(fake_spec(), tmp_path, hub.url)
+    ensure_model(hub.spec(), tmp_path)
 
     assert hub.requests == [f"/{REPO}/resolve/{REVISION}/a.bin"]
 
@@ -110,7 +111,7 @@ def test_ensure_model_rejects_a_hash_mismatch_and_keeps_nothing(
     hub.files["a.bin"] = b"first FILE"  # same size as the pinned bytes
 
     with pytest.raises(ModelError, match=r"a\.bin"):
-        ensure_model(fake_spec(), tmp_path, hub.url)
+        ensure_model(hub.spec(), tmp_path)
 
     directory = tmp_path / "stt" / "tiny"
     assert not (directory / "a.bin").exists()
@@ -121,7 +122,7 @@ def test_ensure_model_rejects_a_missing_file(hub: HuggingFace, tmp_path: Path) -
     del hub.files["sub/b.txt"]
 
     with pytest.raises(ModelError, match=r"sub/b\.txt"):
-        ensure_model(fake_spec(), tmp_path, hub.url)
+        ensure_model(hub.spec(), tmp_path)
 
     assert not list((tmp_path / "stt" / "tiny").rglob("*.part"))
 
@@ -132,7 +133,7 @@ def test_ensure_model_rejects_a_size_mismatch_and_keeps_nothing(
     hub.files["a.bin"] = b"short"
 
     with pytest.raises(ModelError, match=r"a\.bin"):
-        ensure_model(fake_spec(), tmp_path, hub.url)
+        ensure_model(hub.spec(), tmp_path)
 
     directory = tmp_path / "stt" / "tiny"
     assert not (directory / "a.bin").exists()
