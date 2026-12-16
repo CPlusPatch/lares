@@ -1,6 +1,7 @@
 import { getLogger } from "@logtape/logtape";
 import { type CoreMessage, downstreamAudio } from "@lares/protocol";
 import type { AudioChunk } from "./audio.ts";
+import { type PushQueue, pushQueue } from "./queue.ts";
 
 const logger = getLogger(["lares", "speech"]);
 
@@ -15,59 +16,6 @@ export type Voice = {
     endStream: () => void;
     /** Ends the open stream and resolves once every stream has settled or the turn aborted. */
     finish: () => Promise<void>;
-};
-
-/** A queue of text that `synthesize` reads, which `push` can keep filling after it stops reading. */
-const textQueue = () => {
-    const items: string[] = [];
-    let wake: (() => void) | undefined;
-    let ended = false;
-    let stopped = false;
-
-    const notify = (): void => {
-        wake?.();
-        wake = undefined;
-    };
-
-    const iterable: AsyncIterable<string> = {
-        [Symbol.asyncIterator]: () => ({
-            next: async () => {
-                for (;;) {
-                    const value = items.shift();
-                    if (value !== undefined) return { done: false, value };
-                    if (ended || stopped) return { done: true, value: undefined };
-
-                    await new Promise<void>((resolve) => wake = resolve);
-                }
-            },
-            return: () => {
-                stopped = true;
-                items.length = 0;
-                notify();
-
-                return Promise.resolve({ done: true, value: undefined });
-            },
-        }),
-    };
-
-    return {
-        iterable,
-        push: (text: string): void => {
-            if (ended || stopped) return;
-
-            items.push(text);
-            notify();
-        },
-        end: (): void => {
-            ended = true;
-            notify();
-        },
-        stop: (): void => {
-            stopped = true;
-            items.length = 0;
-            notify();
-        },
-    };
 };
 
 /**
@@ -87,7 +35,7 @@ export const turnVoice = (options: {
         else signal.addEventListener("abort", () => resolve(), { once: true });
     });
 
-    let open: ReturnType<typeof textQueue> | undefined;
+    let open: PushQueue<string> | undefined;
     let tail: Promise<void> = Promise.resolve();
     let failed = false;
     let finished = false;
@@ -148,8 +96,8 @@ export const turnVoice = (options: {
         }
     };
 
-    const openStream = (): ReturnType<typeof textQueue> => {
-        const queue = textQueue();
+    const openStream = (): PushQueue<string> => {
+        const queue = pushQueue<string>();
         const run = (): Promise<void> =>
             failed || signal.aborted ? Promise.resolve() : runStream(queue.iterable);
 
