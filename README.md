@@ -81,7 +81,12 @@ uri = "tcp://127.0.0.1:10200"
 With `command`, the core runs the program from its own working directory, adds `--uri` with a
 private unix socket, and stops it on exit. With `uri`, it connects to a service you run yourself. A
 TTS service must support streaming synthesis. `deno task lares serve` starts them and logs when each
-is ready.
+is ready. To try them on their own:
+
+```sh
+deno task lares transcribe recording.wav
+deno task lares say "Good evening." --out hello.wav
+```
 
 ## Layout
 
