@@ -140,9 +140,10 @@ export const agentSdkBrain = (
                     context,
                 );
 
-                return verdict.allowed
-                    ? { behavior: "allow" }
-                    : { behavior: "deny", message: verdict.reason };
+                if (!verdict.allowed) return { behavior: "deny", message: verdict.reason };
+                if (!turn.signal.aborted) turn.onSlowTool?.();
+
+                return { behavior: "allow" };
             } catch (error) {
                 if (turn.signal.aborted) return { behavior: "deny", message: "Cancelled" };
 

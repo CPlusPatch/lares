@@ -3,6 +3,7 @@ import type { CoreMessage } from "@lares/protocol";
 import type { Brain, BrainTier } from "../brain/brain.ts";
 import type { Voice } from "../speech/voice.ts";
 import type { Confirm } from "../tools/gateway.ts";
+import { acknowledgements } from "./acknowledgement.ts";
 import { type ConversationEvent, type Effect, idle, reduce } from "./reducer.ts";
 import { type Transcribe, utterances } from "./utterance.ts";
 
@@ -81,6 +82,7 @@ export const conversationRunner = (options: {
         });
 
     const brain = options.brain(confirm);
+    const acknowledgement = acknowledgements();
 
     const utterance = utterances({
         transcribe: options.transcribe,
@@ -108,10 +110,28 @@ export const conversationRunner = (options: {
         signal: AbortSignal,
         voice: Voice | undefined,
     ): Promise<void> => {
+        let said = false;
+        const onSlowTool = () => {
+            if (!said) {
+                said = true;
+                voice?.say(acknowledgement());
+            }
+
+            // While a stream is open, the endpoint expects speech and holds its "still working" tick.
+            voice?.endStream();
+        };
+
         try {
             for await (
-                const text of brain.stream({ turn_id, prompt, tier: options.tier, signal })
+                const text of brain.stream({
+                    turn_id,
+                    prompt,
+                    tier: options.tier,
+                    signal,
+                    onSlowTool,
+                })
             ) {
+                if (text.trim()) said = true;
                 dispatch({ type: "brain_delta", turn_id, text });
             }
 

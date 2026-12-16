@@ -155,6 +155,7 @@ The first run downloads the wake word and voice activity models (about 6 MB) to
   after a question or a confirmation. When nothing is said, it plays a closing chime and goes back
   to waiting for the wake word.
 - The wake word interrupts Lares while it thinks or speaks.
+- Before a web search or page fetch, it says a short line like "One moment."
 - If a reply takes more than 3 seconds, a quiet tick every 3 seconds tells you it's still working.
 - While you talk, other audio fades out and players pause. Both come back when the conversation
   ends, and also when the satellite exits. `on_wake = "duck"` only lowers the volume, and `"off"`

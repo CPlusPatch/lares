@@ -13,6 +13,8 @@ export type BrainTurn = {
     readonly prompt: string;
     readonly tier: BrainTier;
     readonly signal: AbortSignal;
+    /** Called each time a tool that can take seconds is about to run. */
+    readonly onSlowTool?: () => void;
 };
 
 /**

@@ -545,6 +545,38 @@ Deno.test("gateway tools from the in-process server are allowed, anything else i
     assertEquals(audit.entries(), []);
 });
 
+const slowTools = async (name: string, policy?: Policy, mcp = false) => {
+    const { calls, brain } = setup({ policy });
+    let slow = 0;
+
+    await collect(brain.stream({ ...turn(), onSlowTool: () => slow++ }));
+
+    const canUseTool = calls[0].options?.canUseTool as CanUseTool;
+
+    await ask(
+        canUseTool,
+        name,
+        undefined,
+        mcp ? { name: "lares", source: "sdk" } : undefined,
+    );
+
+    return slow;
+};
+
+Deno.test("onSlowTool is called for an allowed WebSearch", async () => {
+    assertEquals(await slowTools("WebSearch"), 1);
+});
+
+Deno.test("onSlowTool is not called for a denied WebSearch", async () => {
+    const policy: Policy = { ...defaultPolicy, tools: { WebSearch: "deny" } };
+
+    assertEquals(await slowTools("WebSearch", policy), 0);
+});
+
+Deno.test("onSlowTool is not called for a gateway tool", async () => {
+    assertEquals(await slowTools("mcp__lares__calculator", undefined, true), 0);
+});
+
 Deno.test("an authorization that fails is denied with the failure message", async () => {
     const failing = {
         tools: [],
