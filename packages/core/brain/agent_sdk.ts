@@ -22,13 +22,15 @@ export type Sdk = {
 };
 
 /**
- * The text deltas of the main agent in `messages`. Throws on an error result, and on abort
- * rejects with `signal.reason`.
+ * The text deltas of the main agent in `messages`, with a blank line where it starts a tool call
+ * after some text. Throws on an error result, and on abort rejects with `signal.reason`.
  */
 export const textDeltas = async function* (
     messages: AsyncIterable<SDKMessage>,
     signal: AbortSignal,
 ): AsyncGenerator<string> {
+    let textSinceBreak = false;
+
     try {
         signal.throwIfAborted();
 
@@ -40,12 +42,19 @@ export const textDeltas = async function* (
                 throw new Error(`Agent SDK turn failed: ${message.subtype}`);
             }
 
-            if (
-                message.type === "stream_event" && message.parent_tool_use_id === null &&
-                message.event.type === "content_block_delta" &&
-                message.event.delta.type === "text_delta"
+            if (message.type !== "stream_event" || message.parent_tool_use_id !== null) continue;
+
+            const { event } = message;
+            if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+                textSinceBreak ||= event.delta.text !== "";
+                yield event.delta.text;
+            } else if (
+                event.type === "content_block_start" && event.content_block.type === "tool_use" &&
+                textSinceBreak
             ) {
-                yield message.event.delta.text;
+                // Keeps the sentence before a tool call apart from the one after it.
+                textSinceBreak = false;
+                yield "\n\n";
             }
         }
 

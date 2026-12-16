@@ -21,6 +21,13 @@ const text = (text: string, parent: string | null = null): SDKMessage =>
 
 const result = (subtype: string): SDKMessage => message({ type: "result", subtype });
 
+const block = (type: string, parent: string | null = null): SDKMessage =>
+    message({
+        type: "stream_event",
+        parent_tool_use_id: parent,
+        event: { type: "content_block_start", content_block: { type } },
+    });
+
 const source = async function* (messages: readonly SDKMessage[]): AsyncGenerator<SDKMessage> {
     yield* messages;
 };
@@ -36,11 +43,7 @@ Deno.test("text deltas of the main agent come out in order, and nothing else", a
     const messages = source([
         message({ type: "system", subtype: "init" }),
         text("Hel"),
-        message({
-            type: "stream_event",
-            parent_tool_use_id: null,
-            event: { type: "content_block_start" },
-        }),
+        block("text"),
         text("ignored", "toolu_1"),
         text("lo"),
         result("success"),
@@ -49,6 +52,38 @@ Deno.test("text deltas of the main agent come out in order, and nothing else", a
     const deltas = await collect(textDeltas(messages, new AbortController().signal));
 
     assertEquals(deltas, ["Hel", "lo"]);
+});
+
+Deno.test("a tool call after text adds one break, so a spoken sentence ends before the tool runs", async () => {
+    const messages = source([
+        text("Let me check."),
+        block("tool_use"),
+        block("tool_use"),
+        text("It's "),
+        text("sunny."),
+        block("tool_use"),
+        result("success"),
+    ]);
+
+    const deltas = await collect(textDeltas(messages, new AbortController().signal));
+
+    assertEquals(deltas, ["Let me check.", "\n\n", "It's ", "sunny.", "\n\n"]);
+});
+
+Deno.test("no break comes before the first text, or from other blocks and subagents", async () => {
+    const messages = source([
+        block("tool_use"),
+        text("a"),
+        block("text"),
+        text("b"),
+        block("server_tool_use"),
+        block("tool_use", "toolu_1"),
+        text("c", "toolu_1"),
+    ]);
+
+    const deltas = await collect(textDeltas(messages, new AbortController().signal));
+
+    assertEquals(deltas, ["a", "b"]);
 });
 
 Deno.test("an error result throws an error naming its subtype", async () => {
