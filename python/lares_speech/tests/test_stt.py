@@ -1,5 +1,4 @@
 import asyncio
-import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from functools import partial
@@ -15,9 +14,10 @@ from wyoming.event import Event
 from wyoming.info import Describe, Info
 from wyoming.server import AsyncServer
 
+from lares_speech.idle import IdleModel
 from lares_speech.info import stt_info
 from lares_speech.models import PARAKEET_V3
-from lares_speech.stt import IdleModel, Recognizer, SttHandler
+from lares_speech.stt import Recognizer, SttHandler
 
 
 class FakeRecognizer:
@@ -129,79 +129,6 @@ async def test_recognizer_exception_gives_error_event(tmp_path: Path) -> None:
 
     assert Error.is_type(event.type)
     assert Error.from_event(event).code == "stt-failed"
-
-
-async def test_model_unloads_when_idle_and_loads_again_on_next_call(tmp_path: Path) -> None:
-    loader = Loader(FakeRecognizer())
-    model = IdleModel(loader, 0.05)
-
-    async with serving(model, tmp_path / "stt.sock") as uri:
-        await transcribe(uri, [stereo_chunk(2205)])
-        assert loader.loads == 1
-
-        await asyncio.sleep(0.3)
-        assert not model.loaded
-        await transcribe(uri, [stereo_chunk(2205)])
-
-    assert loader.loads == 2
-
-
-async def test_model_stays_loaded_when_unload_after_is_zero(tmp_path: Path) -> None:
-    loader = Loader(FakeRecognizer())
-    model = IdleModel(loader, 0)
-
-    async with serving(model, tmp_path / "stt.sock") as uri:
-        await transcribe(uri, [stereo_chunk(2205)])
-        await asyncio.sleep(0.2)
-        await transcribe(uri, [stereo_chunk(2205)])
-
-    assert model.loaded
-    assert loader.loads == 1
-
-
-async def test_concurrent_calls_load_the_model_once() -> None:
-    loader = Loader(FakeRecognizer())
-    model = IdleModel(loader, 0)
-
-    await asyncio.gather(*(model.run(lambda r: r.transcribe(np.zeros(1))) for _ in range(4)))
-
-    assert loader.loads == 1
-
-
-async def test_model_is_not_unloaded_while_another_call_runs() -> None:
-    loader = Loader(FakeRecognizer())
-    model = IdleModel(loader, 0.05)
-
-    def long_call(recognizer: Recognizer) -> bool:
-        time.sleep(0.3)
-
-        return model.loaded
-
-    long_task = asyncio.create_task(model.run(long_call))
-    await asyncio.sleep(0.05)
-    await model.run(lambda r: r.transcribe(np.zeros(1)))
-    assert await long_task
-    assert loader.loads == 1
-
-
-async def test_cancelled_call_keeps_the_model_until_the_work_ends() -> None:
-    loader = Loader(FakeRecognizer())
-    model = IdleModel(loader, 0.1)
-
-    def slow(recognizer: Recognizer) -> None:
-        time.sleep(0.3)
-
-    task = asyncio.create_task(model.run(slow))
-    await asyncio.sleep(0.1)
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
-
-    await asyncio.sleep(0.15)
-    assert model.loaded
-
-    await asyncio.sleep(0.35)
-    assert not model.loaded
 
 
 async def test_audio_over_the_limit_gives_error_and_is_not_transcribed(
