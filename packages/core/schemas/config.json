@@ -50,6 +50,27 @@
             },
             "additionalProperties": false
         },
+        "conversation": {
+            "default": {},
+            "type": "object",
+            "properties": {
+                "scope": {
+                    "default": "device",
+                    "type": "string",
+                    "enum": [
+                        "device",
+                        "house"
+                    ]
+                },
+                "idle_timeout_min": {
+                    "default": 240,
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10080
+                }
+            },
+            "additionalProperties": false
+        },
         "brain": {
             "default": {},
             "type": "object",

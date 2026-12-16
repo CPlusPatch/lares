@@ -10,6 +10,7 @@ Deno.test("an empty config is valid and gets defaults", () => {
     assertEquals(config.assistant, { name: "Lares" });
     assertEquals(config.brain, { default_tier: "fast", models: defaultModels });
     assertEquals(config.confirmations.timeout_s, 30);
+    assertEquals(config.conversation, { scope: "device", idle_timeout_min: 240 });
     assertEquals(config.policy, { classes: {}, tools: {} });
     assertEquals(config.endpoint, { host: "127.0.0.1", port: 7770, devices: {} });
     assertEquals(config.speech, {});
@@ -53,6 +54,19 @@ Deno.test("timeout_s must be a positive integer", () => {
     assertThrows(() => configSchema.parse({ confirmations: { timeout_s: "0" } }));
     assertThrows(() => configSchema.parse({ confirmations: { timeout_s: "1.5" } }));
     assertThrows(() => configSchema.parse({ confirmations: { timeout_s: "86401" } }));
+});
+
+Deno.test("the conversation scope is device or house, and the idle timeout a positive number of minutes", () => {
+    const parse = (conversation: unknown) => configSchema.parse({ conversation }).conversation;
+
+    assertEquals(parse({ scope: "house", idle_timeout_min: "30" }), {
+        scope: "house",
+        idle_timeout_min: 30,
+    });
+    assertThrows(() => parse({ scope: "room" }));
+    assertThrows(() => parse({ idle_timeout_min: "0" }));
+    assertThrows(() => parse({ idle_timeout_min: "1.5" }));
+    assertThrows(() => parse({ idle_timeout_min: "10081" }));
 });
 
 Deno.test("unknown keys fail", () => {

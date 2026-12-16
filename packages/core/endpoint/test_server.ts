@@ -158,7 +158,7 @@ export const withServer = async (
         for (const socket of sockets) socket.close();
         await until(() => sockets.every((socket) => socket.readyState === WebSocket.CLOSED));
         await server.shutdown();
-        core.close();
+        await core.close();
     }
 };
 

@@ -61,6 +61,20 @@ To give the assistant another name, set it in the config:
 name = "Jeeves"
 ```
 
+Lares remembers the conversation across turns, reconnects and restarts, including turns you
+cancelled. Each device has its own conversation by default. With `scope = "house"` all devices share
+one, and a device waits for another's turn to end before its own starts. A conversation ends after
+`idle_timeout_min` minutes without a turn (default 240), and the next turn starts a new one.
+
+```toml
+[conversation]
+scope = "house"
+idle_timeout_min = 60
+```
+
+The transcripts are kept in Lares' database. Claude Code also keeps its own copy under
+`~/.claude/projects`.
+
 ## Speech services
 
 Home Assistant or any other Wyoming client can use the speech services too. Run them from inside

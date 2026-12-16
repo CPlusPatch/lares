@@ -186,7 +186,7 @@ Deno.test("a plain HTTP request gets 426", async () => {
         assertEquals(response.status, 426);
     } finally {
         await server.shutdown();
-        core.close();
+        await core.close();
     }
 });
 

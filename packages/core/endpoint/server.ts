@@ -119,7 +119,7 @@ const connect = (
 
         connection = {
             phase: "ready",
-            session: options.core.openSession({ send, sendAudio }),
+            session: options.core.openSession({ device, send, sendAudio }),
             mic: capabilities.mic,
             utterance: false,
         };

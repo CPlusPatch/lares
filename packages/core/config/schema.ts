@@ -47,6 +47,12 @@ export const configSchema = z.strictObject({
         name: z.string().trim().min(1).default("Lares"),
     }).prefault({}),
     store: z.strictObject({ path: z.string().optional() }).prefault({}),
+    conversation: z.strictObject({
+        // "device" gives each device its own conversation, "house" one for all of them.
+        scope: z.enum(["device", "house"]).default("device"),
+        // At most a week.
+        idle_timeout_min: z.coerce.number().int().positive().max(10_080).default(240),
+    }).prefault({}),
     brain: z.strictObject({
         default_tier: brainTier.default("fast"),
         models: z.strictObject({

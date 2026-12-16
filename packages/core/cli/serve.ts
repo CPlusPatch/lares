@@ -58,7 +58,7 @@ export const serveCommand = new Command()
             closing = true;
 
             try {
-                core?.close();
+                await core?.close();
             } finally {
                 await speech.close();
                 stop.dispose();

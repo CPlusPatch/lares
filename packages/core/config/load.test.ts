@@ -120,15 +120,24 @@ Deno.test("LARES_* variables override the config file", async () => {
         LARES_CONFIG: "/etc/lares.toml",
         LARES_BRAIN__MODELS__FAST: "env-fast",
         LARES_CONFIRMATIONS__TIMEOUT_S: "10",
+        LARES_CONVERSATION__IDLE_TIMEOUT_MIN: "30",
     };
     const { readTextFile } = fakeFiles({
-        "/etc/lares.toml": '[brain.models]\nfast = "file-fast"\ndeep = "file-deep"\n',
+        "/etc/lares.toml": [
+            "[brain.models]",
+            'fast = "file-fast"',
+            'deep = "file-deep"',
+            "[conversation]",
+            'scope = "house"',
+            "",
+        ].join("\n"),
     });
 
     const config = await loadConfig({ env, readTextFile });
 
     assertEquals(config.brain.models, { fast: "env-fast", deep: "file-deep" });
     assertEquals(config.confirmations.timeout_s, 10);
+    assertEquals(config.conversation, { scope: "house", idle_timeout_min: 30 });
 });
 
 Deno.test("speech services come from the config file and the environment", async () => {

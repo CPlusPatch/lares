@@ -1,6 +1,9 @@
 import type { CoreMessage } from "@lares/protocol";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { agentSdkBrain, type Sdk } from "./brain/agent_sdk.ts";
 import type { Brain } from "./brain/brain.ts";
+import type { BrainConversation } from "./brain/conversations.ts";
+import { type Call, result, scriptedSdk, text, wait } from "./brain/test_sdk.ts";
 import { loadConfig } from "./config/load.ts";
 import { createCore } from "./core.ts";
 import type { ToolGateway } from "./tools/gateway.ts";
@@ -36,7 +39,7 @@ const until = async (condition: () => boolean): Promise<void> => {
 const ask = async (approved: boolean) => {
     const core = createCore({ config, brain: rememberBrain });
     const sent: CoreMessage[] = [];
-    const session = core.openSession({ send: (message) => sent.push(message) });
+    const session = core.openSession({ device: "kitchen", send: (message) => sent.push(message) });
 
     session.text("remember milk");
     await until(() => sent.some((m) => m.type === "confirmation_request"));
@@ -48,7 +51,7 @@ const ask = async (approved: boolean) => {
 
     const replies = sent.flatMap((m) => m.type === "reply_delta" ? [m.text] : []);
     const rows = core.audit.recent(10);
-    core.close();
+    await core.close();
 
     return { asked, replies, rows };
 };
@@ -75,13 +78,97 @@ Deno.test("a declined remember saves nothing and is audited", async () => {
     assertEquals(rows[0].approved, false);
 });
 
-Deno.test("closing the core closes its open sessions", () => {
+Deno.test("closing the core closes its open sessions", async () => {
     const core = createCore({ config, brain: rememberBrain });
     const sent: CoreMessage[] = [];
-    const session = core.openSession({ send: (message) => sent.push(message) });
+    const session = core.openSession({ device: "kitchen", send: (message) => sent.push(message) });
 
-    core.close();
+    await core.close();
     session.text("hello");
 
     assertEquals(sent, []);
+});
+
+const sdkBrain = (sdk: Sdk) => (gateway: ToolGateway, conversation: BrainConversation): Brain =>
+    agentSdkBrain({ gateway, conversation, sdk });
+
+const keyOf = (call: Call) => ({
+    projectKey: "p",
+    sessionId: call.options?.sessionId ?? call.options?.resume ?? "",
+});
+
+/** Runs the turns in order, each on a new session of its device, and says how each began. */
+const converse = async (
+    scope: "device" | "house",
+    turns: readonly string[],
+): Promise<string[]> => {
+    const scripted = scriptedSdk({
+        start: (call, queue) => {
+            // The real SDK saves the user message of the turn.
+            void call.options?.sessionStore?.append(keyOf(call), [{
+                type: "user",
+                uuid: crypto.randomUUID(),
+            }]);
+            queue.push(text("ok"));
+            queue.push(result("success"));
+            queue.end();
+        },
+    });
+    const core = createCore({
+        config: { ...config, conversation: { scope, idle_timeout_min: 240 } },
+        brain: sdkBrain(scripted.sdk),
+    });
+
+    for (const device of turns) {
+        const sent: CoreMessage[] = [];
+        const session = core.openSession({ device, send: (message) => sent.push(message) });
+
+        session.text("hello");
+        await until(() => sent.some((m) => m.type === "turn_state" && m.state === "done"));
+        session.close();
+    }
+    await core.close();
+
+    return scripted.calls.map((call) => call.options?.resume ? "resume" : "new");
+};
+
+Deno.test("a device resumes its conversation on a later session, and another device starts its own", async () => {
+    assertEquals(await converse("device", ["kitchen", "kitchen", "garage", "kitchen"]), [
+        "new",
+        "resume",
+        "new",
+        "resume",
+    ]);
+});
+
+Deno.test("with the house scope every device continues the same conversation", async () => {
+    assertEquals(await converse("house", ["kitchen", "garage", "kitchen"]), [
+        "new",
+        "resume",
+        "resume",
+    ]);
+});
+
+Deno.test("closing the core waits for a cancelled turn to be saved before closing the database", async () => {
+    let saved = false;
+    const scripted = scriptedSdk({
+        start: (_, queue) => queue.push(text("a")),
+        save: async (call) => {
+            await wait(10);
+            await call.options?.sessionStore?.append(keyOf(call), [{
+                type: "assistant",
+                uuid: "a1",
+            }]);
+            saved = true;
+        },
+    });
+    const core = createCore({ config, brain: sdkBrain(scripted.sdk) });
+    const session = core.openSession({ device: "kitchen", send: () => {} });
+
+    session.text("hello");
+    await until(() => scripted.calls.length > 0);
+    await core.close();
+
+    assertEquals(saved, true);
+    assertEquals(scripted.count.interrupted, 1);
 });
