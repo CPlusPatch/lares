@@ -1,8 +1,8 @@
-"""A Wyoming server that answers `Describe` with a fixed `Info`."""
+"""Wyoming server plumbing, and a handler that answers `Describe` with a fixed `Info`."""
 
 import asyncio
 import logging
-from functools import partial
+from collections.abc import Callable
 
 from wyoming.event import Event
 from wyoming.info import Describe, Info
@@ -27,8 +27,10 @@ class InfoHandler(AsyncEventHandler):
         return True
 
 
-async def serve(uri: str, info: Info) -> None:
+async def serve(
+    uri: str, handler: Callable[[asyncio.StreamReader, asyncio.StreamWriter], AsyncEventHandler]
+) -> None:
     server = AsyncServer.from_uri(uri)
     log.info("Listening on %s", uri)
 
-    await server.run(partial(InfoHandler, info))
+    await server.run(handler)

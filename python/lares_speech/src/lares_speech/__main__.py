@@ -1,46 +1,96 @@
+"""Wyoming services: speech-to-text, text-to-speech, turn detection, speaker identification."""
+
 import argparse
 import asyncio
 import logging
-from collections.abc import Callable
-from dataclasses import dataclass
-
-from wyoming.info import Info
+import sys
+from functools import partial
+from pathlib import Path
 
 from lares_speech.info import stt_info, tts_info
-from lares_speech.server import serve
+from lares_speech.models import PARAKEET_V3, ModelError, default_cache_dir, ensure_model
+from lares_speech.server import InfoHandler, serve
+from lares_speech.stt import IdleModel, SherpaRecognizer, SttHandler
 
+log = logging.getLogger(__name__)
 
-@dataclass(frozen=True)
-class Service:
-    default_uri: str
-    info: Callable[[], Info]
-
-
-SERVICES = {
-    "stt": Service("tcp://127.0.0.1:10300", stt_info),
-    "tts": Service("tcp://127.0.0.1:10200", tts_info),
+DEFAULT_URIS = {
+    "stt": "tcp://127.0.0.1:10300",
+    "tts": "tcp://127.0.0.1:10200",
 }
 
 
-def main() -> None:
+def at_least_one(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {number}")
+
+    return number
+
+
+def not_negative(value: str) -> float:
+    number = float(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError(f"must not be negative, got {number}")
+
+    return number
+
+
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="lares-speech")
     subparsers = parser.add_subparsers(dest="service", required=True)
-    for name, service in SERVICES.items():
+    for name, default_uri in DEFAULT_URIS.items():
         subparser = subparsers.add_parser(name, help=f"Run the {name} service")
         subparser.add_argument(
             "--uri",
-            default=service.default_uri,
+            default=default_uri,
             help="tcp://host:port or unix://path (default: %(default)s)",
         )
-    args = parser.parse_args()
+        if name == "stt":
+            subparser.add_argument(
+                "--unload-after",
+                type=not_negative,
+                default=120,
+                help="seconds idle before freeing the model, 0 keeps it (default: %(default)s)",
+            )
+            subparser.add_argument(
+                "--cache-dir",
+                type=Path,
+                default=default_cache_dir(),
+                help="where models are stored (default: %(default)s)",
+            )
+            subparser.add_argument(
+                "--threads",
+                type=at_least_one,
+                default=2,
+                help="inference threads (default: %(default)s)",
+            )
+
+    return parser.parse_args()
+
+
+async def run_stt(args: argparse.Namespace, model_dir: Path) -> None:
+    model = IdleModel(lambda: SherpaRecognizer(model_dir, args.threads), args.unload_after)
+
+    await serve(args.uri, partial(SttHandler, stt_info(PARAKEET_V3), model))
+
+
+def main() -> None:
+    args = parse_args()
 
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
 
-    service = SERVICES[args.service]
     try:
-        asyncio.run(serve(args.uri, service.info()))
+        if args.service == "stt":
+            model_dir = ensure_model(PARAKEET_V3, args.cache_dir)
+            asyncio.run(run_stt(args, model_dir))
+        else:
+            asyncio.run(serve(args.uri, partial(InfoHandler, tts_info())))
+    except ModelError as error:
+        log.error("%s", error)
+        sys.exit(1)
     except KeyboardInterrupt:
         pass
 

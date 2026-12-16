@@ -9,6 +9,7 @@ from wyoming.info import Describe, Info
 from wyoming.server import AsyncServer
 
 from lares_speech.info import stt_info, tts_info
+from lares_speech.models import PARAKEET_V3
 from lares_speech.server import InfoHandler
 
 
@@ -35,11 +36,11 @@ async def describe(uri: str) -> Info:
 
 
 async def test_stt_answers_describe_with_asr_program(tmp_path: Path) -> None:
-    async with serving(stt_info(), tmp_path / "stt.sock") as uri:
+    async with serving(stt_info(PARAKEET_V3), tmp_path / "stt.sock") as uri:
         info = await describe(uri)
 
     assert [program.name for program in info.asr] == ["lares-stt"]
-    assert info.asr[0].models == []
+    assert [model.name for model in info.asr[0].models] == [PARAKEET_V3.name]
     assert info.tts == []
 
 
