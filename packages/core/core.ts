@@ -15,6 +15,7 @@ import { conversationStore } from "./store/conversations.ts";
 import { openDatabase } from "./store/db.ts";
 import { noteStore } from "./store/notes.ts";
 import { sqliteAudit } from "./store/audit.ts";
+import type { AuditEntry } from "./tools/audit.ts";
 import { calculatorTool } from "./tools/calculator.ts";
 import { type ToolGateway, toolGateway } from "./tools/gateway.ts";
 import { memoryTools } from "./tools/memory.ts";
@@ -41,7 +42,8 @@ export type Core = {
 /**
  * Opens the database and wires the tools and the brain. `brain` defaults to the Agent SDK, and gets
  * the conversation of the device it serves. `tts` speaks replies to the sessions that have a
- * `sendAudio`, and `stt` hears the utterances.
+ * `sendAudio`, and `stt` hears the utterances. `onToolCall` sees every tool call, also the `read`
+ * ones the audit log leaves out.
  */
 export const createCore = (
     options: {
@@ -49,6 +51,7 @@ export const createCore = (
         brain?: (gateway: ToolGateway, conversation: BrainConversation) => Brain;
         tts?: SpeechService;
         stt?: SpeechService;
+        onToolCall?: (entry: AuditEntry) => void;
     },
 ): Core => {
     const { config } = options;
@@ -126,7 +129,13 @@ export const createCore = (
                     : undefined,
                 brain: (confirm) =>
                     makeBrain(
-                        toolGateway({ sources: [tools], policy: config.policy, audit, confirm }),
+                        toolGateway({
+                            sources: [tools],
+                            policy: config.policy,
+                            audit,
+                            confirm,
+                            onCall: options.onToolCall,
+                        }),
                         device,
                         tts !== undefined && sendAudio !== undefined,
                     ),

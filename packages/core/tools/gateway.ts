@@ -43,6 +43,8 @@ export const toolGateway = (options: {
     policy?: Policy;
     audit: AuditLog;
     confirm: Confirm;
+    /** Sees every call that reached the verdict step, `read` ones included. */
+    onCall?: (entry: AuditEntry) => void;
     now?: () => Date;
 }): ToolGateway => {
     const policy = options.policy ?? defaultPolicy;
@@ -61,6 +63,7 @@ export const toolGateway = (options: {
 
     const record = (entry: AuditEntry): void => {
         if (entry.effect_class !== "read") options.audit.record(entry);
+        options.onCall?.(entry);
     };
 
     const decide = async (

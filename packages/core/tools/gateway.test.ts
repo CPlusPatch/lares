@@ -78,6 +78,21 @@ Deno.test("read tools are never audited", async () => {
     assertEquals(audit.entries(), []);
 });
 
+Deno.test("onCall sees read tools too", async () => {
+    const { tool } = fakeTool({ effect_class: "read" });
+    const seen: string[] = [];
+    const gateway = toolGateway({
+        sources: [[tool]],
+        audit: memoryAudit(),
+        confirm: () => Promise.resolve(false),
+        onCall: (entry) => seen.push(`${entry.tool} ${entry.outcome}`),
+    });
+
+    await gateway.call("fake", { value: "a" }, context());
+
+    assertEquals(seen, ["fake ok"]);
+});
+
 Deno.test("confirm yes runs the tool", async () => {
     const { tool, runs } = fakeTool();
     const { gateway, audit } = setup([tool], true);
