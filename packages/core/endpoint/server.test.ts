@@ -5,6 +5,7 @@ import { createCore } from "../core.ts";
 import type { ConversationSession } from "../conversation/runner.ts";
 import { endpointServer, isLoopback } from "./server.ts";
 import {
+    capabilities,
     config,
     connectedClient,
     endpoint,
@@ -92,7 +93,7 @@ Deno.test("a plain turn streams thinking, the reply and done", async () => {
     });
 });
 
-Deno.test("bad JSON, a binary frame, a second hello and a wake get bad_message and the connection stays", async () => {
+Deno.test("bad JSON, a stray binary frame, a second hello and a wake without a mic get bad_message and the connection stays", async () => {
     await withServer(plain, async (connect) => {
         const client = await connectedClient(connect);
 
@@ -163,6 +164,17 @@ Deno.test("a confirmation is asked, answered over the socket and audited", async
     });
 });
 
+Deno.test("a binary frame instead of a hello gets bad_message and a close", async () => {
+    await withServer(plain, async (connect) => {
+        const client = await connect();
+
+        client.sendRaw(new Uint8Array([1, 2]));
+
+        assertEquals(await client.waitClosed(), 1002);
+        assertEquals(client.messages.map((m) => m.type === "error" && m.code), ["bad_message"]);
+    });
+});
+
 Deno.test("a plain HTTP request gets 426", async () => {
     const core = createCore({ config, brain: plain.brain });
     const server = endpointServer({ core, endpoint });
@@ -217,6 +229,9 @@ const fakeSession = (calls: string[] = []): ConversationSession => ({
     text: (text) => calls.push(`text ${text}`),
     answer: () => calls.push("answer"),
     cancel: () => calls.push("cancel"),
+    wake: (wakeWord) => calls.push(`wake ${wakeWord}`),
+    audio: (frame) => calls.push(`audio ${frame.length}`),
+    endUtterance: () => calls.push("endUtterance"),
     close: () => calls.push("close"),
 });
 
@@ -298,3 +313,128 @@ for (
         assertEquals(isLoopback(host), expected);
     });
 }
+
+/** Connects a stub-core socket with a mic and returns what the server sent back as error codes. */
+const micSocket = async (
+    open: () => Promise<WebSocket>,
+    options: { mic?: boolean } = {},
+): Promise<{ socket: WebSocket; errors: string[] }> => {
+    const socket = await open();
+    const errors: string[] = [];
+    const welcomed = new Promise((resolve) =>
+        socket.addEventListener("message", resolve, { once: true })
+    );
+
+    socket.addEventListener("message", (event) => {
+        const message: CoreMessage = JSON.parse(event.data);
+
+        if (message.type === "error") errors.push(message.code);
+    });
+    socket.send(JSON.stringify(helloMessage({
+        capabilities: { ...capabilities, mic: options.mic ?? true },
+    })));
+    await welcomed;
+
+    return { socket, errors };
+};
+
+Deno.test("a wake, its frames and utterance_end reach the session in order", async () => {
+    const calls: string[] = [];
+
+    await withStubCore(() => fakeSession(calls), async (open) => {
+        const { socket, errors } = await micSocket(open);
+
+        socket.send(JSON.stringify({ type: "wake", pre_roll_ms: 250, wake_word: "hey_jarvis" }));
+        socket.send(new Uint8Array([1, 2, 3, 4]));
+        socket.send(new Uint8Array([5, 6]));
+        socket.send(JSON.stringify({ type: "utterance_end" }));
+        socket.send(JSON.stringify({ type: "wake", pre_roll_ms: 0 }));
+        await until(() => calls.length === 5);
+
+        assertEquals(calls, [
+            "wake hey_jarvis",
+            "audio 4",
+            "audio 2",
+            "endUtterance",
+            "wake undefined",
+        ]);
+        assertEquals(errors, []);
+    });
+});
+
+Deno.test("a second wake keeps the endpoint's stream open", async () => {
+    const calls: string[] = [];
+
+    await withStubCore(() => fakeSession(calls), async (open) => {
+        const { socket, errors } = await micSocket(open);
+
+        socket.send(JSON.stringify({ type: "wake", pre_roll_ms: 0 }));
+        socket.send(JSON.stringify({ type: "wake", pre_roll_ms: 0 }));
+        socket.send(new Uint8Array([1, 2]));
+        await until(() => calls.length === 3);
+
+        assertEquals(calls, ["wake undefined", "wake undefined", "audio 2"]);
+        assertEquals(errors, []);
+    });
+});
+
+Deno.test("a wake from an endpoint without a mic gets bad_message and reaches no session", async () => {
+    const calls: string[] = [];
+
+    await withStubCore(() => fakeSession(calls), async (open) => {
+        const { socket, errors } = await micSocket(open, { mic: false });
+
+        socket.send(JSON.stringify({ type: "wake", pre_roll_ms: 0 }));
+        await until(() => errors.length === 1);
+
+        assertEquals(errors, ["bad_message"]);
+        assertEquals(calls, []);
+    });
+});
+
+Deno.test("frames before a wake and after utterance_end get bad_message and are dropped", async () => {
+    const calls: string[] = [];
+
+    await withStubCore(() => fakeSession(calls), async (open) => {
+        const { socket, errors } = await micSocket(open);
+
+        socket.send(new Uint8Array([1, 2]));
+        socket.send(JSON.stringify({ type: "wake", pre_roll_ms: 0 }));
+        socket.send(JSON.stringify({ type: "utterance_end" }));
+        socket.send(new Uint8Array([1, 2]));
+        await until(() => errors.length === 2);
+
+        assertEquals(errors, ["bad_message", "bad_message"]);
+        assertEquals(calls, ["wake undefined", "endUtterance"]);
+    });
+});
+
+Deno.test("a frame of an odd length gets bad_message and is dropped", async () => {
+    const calls: string[] = [];
+
+    await withStubCore(() => fakeSession(calls), async (open) => {
+        const { socket, errors } = await micSocket(open);
+
+        socket.send(JSON.stringify({ type: "wake", pre_roll_ms: 0 }));
+        socket.send(new Uint8Array([1, 2, 3]));
+        socket.send(new Uint8Array([1, 2]));
+        await until(() => calls.length === 2 && errors.length === 1);
+
+        assertEquals(errors, ["bad_message"]);
+        assertEquals(calls, ["wake undefined", "audio 2"]);
+    });
+});
+
+Deno.test("an utterance_end with no utterance open gets bad_message", async () => {
+    const calls: string[] = [];
+
+    await withStubCore(() => fakeSession(calls), async (open) => {
+        const { socket, errors } = await micSocket(open);
+
+        socket.send(JSON.stringify({ type: "utterance_end" }));
+        await until(() => errors.length === 1);
+
+        assertEquals(errors, ["bad_message"]);
+        assertEquals(calls, []);
+    });
+});

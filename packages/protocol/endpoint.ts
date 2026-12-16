@@ -4,6 +4,10 @@
  * `audio_start` (core to endpoint) until the stream ends. One stream at a time per direction. A
  * turn can have several audio streams one after another, and its final `turn_state` also ends an
  * open stream, without `audio_stop`.
+ *
+ * An utterance becomes the turn's text. Once the turn leaves `listening`, the endpoint stops
+ * sending audio, and frames still in flight are dropped. A `wake` while the turn is `confirming`
+ * answers the question, and the turn stays `confirming`. The core ends an utterance after 60 s.
  */
 
 import { z } from "zod";

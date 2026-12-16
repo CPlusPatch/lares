@@ -41,7 +41,7 @@ export const serveCommand = new Command()
         };
 
         try {
-            core = createCore({ config, tts: speech.tts });
+            core = createCore({ config, tts: speech.tts, stt: speech.stt });
 
             if (Object.keys(config.endpoint.devices).length === 0) {
                 logger.warning(

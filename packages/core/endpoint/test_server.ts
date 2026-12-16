@@ -94,6 +94,7 @@ export const withServer = async (
     options: {
         brain?: (gateway: ToolGateway) => Brain;
         tts?: SpeechService;
+        stt?: SpeechService;
         helloTimeoutMs?: number;
         config?: Config;
     },
@@ -107,6 +108,7 @@ export const withServer = async (
         config: options.config ?? config,
         brain: options.brain,
         tts: options.tts,
+        stt: options.stt,
     });
     const server = endpointServer({ core, endpoint, helloTimeoutMs: options.helloTimeoutMs });
     const url = `ws://127.0.0.1:${server.addr.port}`;
@@ -200,15 +202,19 @@ export const withE2eServer = async (
 /** Options for a server whose brain replies "Hello there.". */
 export const plain = { brain: () => fakeBrain(() => ["Hello ", "there."]) };
 
-/** Connects a client, with a speaker if asked, and waits for the welcome. */
+/** Connects a client, with a speaker or a mic if asked, and waits for the welcome. */
 export const connectedClient = async (
     connect: () => Promise<Client>,
-    options: { speaker?: boolean } = {},
+    options: { speaker?: boolean; mic?: boolean } = {},
 ): Promise<Client> => {
     const client = await connect();
 
     client.send(helloMessage({
-        capabilities: { ...capabilities, speaker: options.speaker ?? false },
+        capabilities: {
+            ...capabilities,
+            speaker: options.speaker ?? false,
+            mic: options.mic ?? false,
+        },
     }));
     await client.waitFor((messages) => messages.some((m) => m.type === "welcome"));
 

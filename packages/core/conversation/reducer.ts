@@ -11,12 +11,16 @@ export type PendingConfirmation = {
 /** Where the conversation is. `pending[0]` is the confirmation being asked. */
 export type ConversationState =
     | { phase: "idle" }
-    | { phase: "thinking" | "replying"; turn_id: string }
+    | { phase: "listening" | "transcribing" | "thinking" | "replying"; turn_id: string }
     | { phase: "confirming"; turn_id: string; pending: readonly PendingConfirmation[] };
 
 /** Something that happened. Ids and times come from the runner. */
 export type ConversationEvent =
     | { type: "user_text"; turn_id: string; text: string }
+    | { type: "wake"; turn_id: string }
+    | { type: "utterance_end"; turn_id: string }
+    | { type: "transcript"; turn_id: string; text: string; confirmation_id?: string }
+    | { type: "transcription_failed"; turn_id: string; message: string; confirmation_id?: string }
     | { type: "brain_delta"; turn_id: string; text: string }
     | { type: "brain_done"; turn_id: string }
     | { type: "brain_failed"; turn_id: string; message: string }
@@ -35,6 +39,7 @@ export type ConversationEvent =
 export type Effect =
     | { type: "send"; message: CoreMessage }
     | { type: "start_brain"; turn_id: string; prompt: string }
+    | { type: "start_transcription"; turn_id: string; confirmation_id?: string }
     | { type: "abort_turn"; turn_id: string }
     | { type: "resolve_confirmation"; confirmation_id: string; approved: boolean }
     | { type: "start_confirmation_timer"; confirmation_id: string; expires_at: string }
@@ -83,21 +88,105 @@ const cancelTurn = (state: ActiveState): Result => [idle, [
     sendState(state.turn_id, "cancelled"),
 ]];
 
-const onUserText = (state: ConversationState, turn_id: string, text: string): Result => {
-    if (state.phase === "idle") return startTurn(turn_id, text);
+const startListening = (turn_id: string): Result => [
+    { phase: "listening", turn_id },
+    [sendState(turn_id, "listening"), { type: "start_transcription", turn_id }],
+];
 
-    if (state.phase === "confirming") {
-        const answer = parseYesNo(text);
-
-        if (answer === undefined) return [state, [ask(state.turn_id, state.pending[0])]];
-
-        return onConfirmationResult(state, state.pending[0].confirmation_id, answer, false);
-    }
+/** Cancels the current turn, if any, then starts the one `start` makes. */
+const replaceTurn = (state: ConversationState, start: () => Result): Result => {
+    if (state.phase === "idle") return start();
 
     const [, cancelled] = cancelTurn(state);
-    const [next, started] = startTurn(turn_id, text);
+    const [next, started] = start();
 
     return [next, [...cancelled, ...started]];
+};
+
+/** Reads `text` as the answer to the confirmation being asked. */
+const answerConfirmation = (
+    state: Extract<ConversationState, { phase: "confirming" }>,
+    text: string,
+): Result => {
+    const answer = parseYesNo(text);
+
+    if (answer === undefined) return [state, [ask(state.turn_id, state.pending[0])]];
+
+    return onConfirmationResult(state, state.pending[0].confirmation_id, answer, false);
+};
+
+const onUserText = (state: ConversationState, turn_id: string, text: string): Result => {
+    if (state.phase === "confirming") return answerConfirmation(state, text);
+
+    return replaceTurn(state, () => startTurn(turn_id, text));
+};
+
+const onWake = (state: ConversationState, turn_id: string): Result => {
+    // The fresh id isn't used: the utterance answers the question of the turn that is waiting.
+    if (state.phase === "confirming") {
+        return [state, [{
+            type: "start_transcription",
+            turn_id: state.turn_id,
+            confirmation_id: state.pending[0].confirmation_id,
+        }]];
+    }
+
+    return replaceTurn(state, () => startListening(turn_id));
+};
+
+const onTranscript = (
+    state: ConversationState,
+    event: Extract<ConversationEvent, { type: "transcript" }>,
+): Result => {
+    const { turn_id, text, confirmation_id } = event;
+    const message: Effect = { type: "send", message: { type: "transcript", turn_id, text } };
+    const blank = text.trim() === "";
+
+    if (confirmation_id === undefined) {
+        if (state.phase !== "transcribing" || state.turn_id !== turn_id) return [state, []];
+
+        if (blank) {
+            return [idle, [message, { type: "abort_turn", turn_id }, sendState(turn_id, "done")]];
+        }
+
+        // The turn is already `thinking` for the endpoint.
+        return [
+            { phase: "thinking", turn_id },
+            [message, { type: "start_brain", turn_id, prompt: text }],
+        ];
+    }
+
+    if (state.phase !== "confirming" || state.pending[0].confirmation_id !== confirmation_id) {
+        return [state, []];
+    }
+    if (blank) return [state, [message]];
+
+    const [next, effects] = answerConfirmation(state, text);
+
+    return [next, [message, ...effects]];
+};
+
+const onTranscriptionFailed = (
+    state: ConversationState,
+    event: Extract<ConversationEvent, { type: "transcription_failed" }>,
+): Result => {
+    const { turn_id, message, confirmation_id } = event;
+    const error: Effect = {
+        type: "send",
+        message: { type: "error", code: "speech_unavailable", message, turn_id },
+    };
+
+    if (confirmation_id === undefined) {
+        if (state.phase !== "transcribing" || state.turn_id !== turn_id) return [state, []];
+
+        return [idle, [error, { type: "abort_turn", turn_id }, sendState(turn_id, "failed")]];
+    }
+
+    if (state.phase !== "confirming" || state.pending[0].confirmation_id !== confirmation_id) {
+        return [state, []];
+    }
+
+    return [state, [error]];
 };
 
 const onDelta = (state: ActiveState, text: string): Result => {
@@ -185,6 +274,9 @@ const onConfirmationResult = (
 /** The pure turn transition: the next state and what the runner must do. */
 export const reduce = (state: ConversationState, event: ConversationEvent): Result => {
     if (event.type === "user_text") return onUserText(state, event.turn_id, event.text);
+    if (event.type === "wake") return onWake(state, event.turn_id);
+    if (event.type === "transcript") return onTranscript(state, event);
+    if (event.type === "transcription_failed") return onTranscriptionFailed(state, event);
 
     if (event.type === "confirmation_answered") {
         return onConfirmationResult(state, event.confirmation_id, event.approved, false);
@@ -197,6 +289,13 @@ export const reduce = (state: ConversationState, event: ConversationEvent): Resu
     if (event.turn_id !== undefined && event.turn_id !== state.turn_id) return [state, []];
 
     switch (event.type) {
+        case "utterance_end":
+            if (state.phase !== "listening") return [state, []];
+
+            return [
+                { phase: "transcribing", turn_id: state.turn_id },
+                [sendState(state.turn_id, "thinking")],
+            ];
         case "brain_delta":
             return onDelta(state, event.text);
         case "brain_done":

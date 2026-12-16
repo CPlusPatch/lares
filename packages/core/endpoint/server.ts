@@ -5,6 +5,7 @@ import {
     type ErrorCode,
     hello,
     protocolVersion,
+    upstreamAudio,
 } from "@lares/protocol";
 import type { Config } from "../config/load.ts";
 import type { Core } from "../core.ts";
@@ -31,10 +32,15 @@ const parseFrame = (data: unknown): unknown => {
     }
 };
 
-type Connection =
-    | { readonly phase: "hello" }
-    | { readonly phase: "ready"; readonly session: ConversationSession }
-    | { readonly phase: "closed" };
+type Ready = {
+    readonly phase: "ready";
+    readonly session: ConversationSession;
+    readonly mic: boolean;
+    /** Whether the endpoint is streaming audio: from `wake` to `utterance_end`. */
+    utterance: boolean;
+};
+
+type Connection = { readonly phase: "hello" } | Ready | { readonly phase: "closed" };
 
 const connect = (
     socket: WebSocket,
@@ -43,6 +49,8 @@ const connect = (
 ): void => {
     let connection: Connection = { phase: "hello" };
     let queue: Promise<void> = Promise.resolve();
+
+    socket.binaryType = "arraybuffer";
 
     const send = (message: CoreMessage): void => {
         if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
@@ -109,7 +117,12 @@ const connect = (
             }
             : undefined;
 
-        connection = { phase: "ready", session: options.core.openSession({ send, sendAudio }) };
+        connection = {
+            phase: "ready",
+            session: options.core.openSession({ send, sendAudio }),
+            mic: capabilities.mic,
+            utterance: false,
+        };
         send({ type: "welcome", v: protocolVersion, session_id });
         logger.info("Device {device} connected as session {session_id}", {
             device,
@@ -118,7 +131,18 @@ const connect = (
         });
     };
 
-    const handleMessage = (session: ConversationSession, value: unknown): void => {
+    const handleAudio = (ready: Ready, frame: ArrayBuffer): void => {
+        if (!ready.utterance) return sendError("bad_message", "No utterance is open.");
+
+        if (frame.byteLength % upstreamAudio.width !== 0) {
+            return sendError("bad_message", "An audio frame must hold whole samples.");
+        }
+
+        ready.session.audio(new Uint8Array(frame));
+    };
+
+    const handleMessage = (ready: Ready, value: unknown): void => {
+        const { session } = ready;
         const parsed = endpointMessage.safeParse(value);
         if (!parsed.success) return sendError("bad_message", "Not a valid message.");
 
@@ -133,8 +157,17 @@ const connect = (
             case "hello":
                 return sendError("bad_message", "Already connected.");
             case "wake":
+                if (!ready.mic) return sendError("bad_message", "This endpoint has no microphone.");
+
+                ready.utterance = true;
+
+                return session.wake(message.wake_word);
             case "utterance_end":
-                return sendError("bad_message", "Voice input isn't supported yet.");
+                if (!ready.utterance) return sendError("bad_message", "No utterance is open.");
+
+                ready.utterance = false;
+
+                return session.endUtterance();
         }
     };
 
@@ -149,7 +182,9 @@ const connect = (
 
                 return await handleHello(value);
             case "ready":
-                return handleMessage(connection.session, value);
+                if (data instanceof ArrayBuffer) return handleAudio(connection, data);
+
+                return handleMessage(connection, value);
             case "closed":
                 return;
         }

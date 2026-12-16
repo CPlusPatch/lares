@@ -4,6 +4,7 @@ import type { Brain, BrainTier } from "../brain/brain.ts";
 import type { Voice } from "../speech/voice.ts";
 import type { Confirm } from "../tools/gateway.ts";
 import { type ConversationEvent, type Effect, idle, reduce } from "./reducer.ts";
+import { type Transcribe, utterances } from "./utterance.ts";
 
 const logger = getLogger(["lares", "conversation"]);
 
@@ -15,6 +16,15 @@ export type ConversationSession = {
     answer: (confirmation_id: string, approved: boolean) => void;
     /** Cancels `turn_id`, or the current turn without it. */
     cancel: (turn_id?: string) => void;
+    /**
+     * Opens an utterance. It starts a turn, cancelling the current one, except while a
+     * confirmation is pending: then it answers that. `wakeWord` is stripped from the transcript.
+     */
+    wake: (wakeWord?: string) => void;
+    /** Adds PCM to the open utterance. A frame with no open utterance is dropped. */
+    audio: (frame: Uint8Array) => void;
+    /** Ends the open utterance's audio. */
+    endUtterance: () => void;
     /** Stops everything and sends nothing more. */
     close: () => void;
 };
@@ -22,11 +32,13 @@ export type ConversationSession = {
 /**
  * Runs a conversation: feeds events to the reducer and carries out its effects. `brain` gets the
  * `Confirm` that asks this conversation's user. `voice` makes the voice that speaks a turn's reply.
+ * `transcribe` turns an utterance into text.
  */
 export const conversationRunner = (options: {
     send: (message: CoreMessage) => void;
     brain: (confirm: Confirm) => Brain;
     tier: BrainTier;
+    transcribe: Transcribe;
     confirmationTimeoutMs: number;
     voice?: (turn: { turn_id: string; signal: AbortSignal }) => Voice;
     newId?: () => string;
@@ -40,6 +52,7 @@ export const conversationRunner = (options: {
     const queue: ConversationEvent[] = [];
     let state = idle;
     let draining = false;
+    let wakeWord: string | undefined;
     let closed = false;
 
     const confirm: Confirm = (request, signal) =>
@@ -68,6 +81,26 @@ export const conversationRunner = (options: {
         });
 
     const brain = options.brain(confirm);
+
+    const utterance = utterances({
+        transcribe: options.transcribe,
+        dispatch: (event) => dispatch(event),
+        voice: (turn_id) => turns.get(turn_id)?.voice,
+    });
+
+    // A turn's entry lives from its start until it is aborted or its brain ends.
+    const openTurn = (turn_id: string) => {
+        const existing = turns.get(turn_id);
+        if (existing) return existing;
+
+        const controller = new AbortController();
+        const voice = options.voice?.({ turn_id, signal: controller.signal });
+        const turn = { controller, voice };
+
+        turns.set(turn_id, turn);
+
+        return turn;
+    };
 
     const runTurn = async (
         turn_id: string,
@@ -123,13 +156,8 @@ export const conversationRunner = (options: {
                 break;
 
             case "start_brain": {
-                const controller = new AbortController();
-                const voice = options.voice?.({
-                    turn_id: effect.turn_id,
-                    signal: controller.signal,
-                });
+                const { controller, voice } = openTurn(effect.turn_id);
 
-                turns.set(effect.turn_id, { controller, voice });
                 runTurn(effect.turn_id, effect.prompt, controller.signal, voice).catch((error) =>
                     logger.error("Turn {turn_id} broke: {error}", {
                         turn_id: effect.turn_id,
@@ -139,8 +167,19 @@ export const conversationRunner = (options: {
                 break;
             }
 
+            case "start_transcription": {
+                const { turn_id, confirmation_id } = effect;
+
+                utterance.start(
+                    { turn_id, confirmation_id, wakeWord },
+                    openTurn(turn_id).controller.signal,
+                );
+                break;
+            }
+
             case "abort_turn":
                 turns.get(effect.turn_id)?.controller.abort(new Error("Turn cancelled"));
+                turns.delete(effect.turn_id);
                 break;
 
             case "resolve_confirmation":
@@ -208,9 +247,22 @@ export const conversationRunner = (options: {
 
         cancel: (turn_id) => dispatch({ type: "cancel", turn_id }),
 
+        wake: (word) => {
+            if (closed) return;
+
+            wakeWord = word;
+            dispatch({ type: "wake", turn_id: newId() });
+        },
+
+        audio: (frame) => utterance.audio(frame),
+
+        endUtterance: () => utterance.end(),
+
         close: () => {
             if (closed) return;
             closed = true;
+
+            utterance.close();
 
             for (const timer of timers.values()) clearTimeout(timer);
             timers.clear();
