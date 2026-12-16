@@ -1,7 +1,9 @@
 /**
  * @module
  * Binary WebSocket frames carry raw PCM with no header: after `wake` (endpoint to core) or
- * `audio_start` (core to endpoint) until the stream ends. One stream per direction per connection.
+ * `audio_start` (core to endpoint) until the stream ends. One stream at a time per direction. A
+ * turn can have several audio streams one after another, and its final `turn_state` also ends an
+ * open stream, without `audio_stop`.
  */
 
 import { z } from "zod";
@@ -141,6 +143,7 @@ export const errorCode = z.enum([
     "unsupported_version",
     "bad_message",
     "brain_unavailable",
+    "speech_unavailable",
     "internal",
 ]);
 export type ErrorCode = z.infer<typeof errorCode>;
@@ -162,7 +165,7 @@ export const transcript = z.strictObject({
 });
 export type Transcript = z.infer<typeof transcript>;
 
-/** The binary frames that follow are the turn's reply audio at `rate` Hz. */
+/** The binary frames that follow are reply audio at `rate` Hz. A turn can have several streams. */
 export const audioStart = z.strictObject({
     type: z.literal("audio_start"),
     turn_id: id,
@@ -170,7 +173,7 @@ export const audioStart = z.strictObject({
 });
 export type AudioStart = z.infer<typeof audioStart>;
 
-/** The reply audio is complete. */
+/** The audio stream is complete. A final `turn_state` also ends an open stream, without this. */
 export const audioStop = z.strictObject({
     type: z.literal("audio_stop"),
     turn_id: id,

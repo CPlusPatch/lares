@@ -21,7 +21,9 @@ const description = [
     `Endpoint to core, from \`wake\` to \`utterance_end\`: ${upstreamAudio.rate / 1000} kHz`,
     `${pcm(upstreamAudio)}.`,
     `Core to endpoint, after \`audio_start\`: ${pcm(downstreamAudio)} at its \`rate\`.`,
-    "One stream per direction per connection.",
+    "One stream at a time per direction.",
+    "A turn can have several audio streams one after another.",
+    "A final `turn_state` also ends an open stream, without `audio_stop`.",
 ].join(" ");
 
 /**
