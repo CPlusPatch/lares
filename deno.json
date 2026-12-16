@@ -18,6 +18,7 @@
         "test": "deno test --parallel --allow-net=127.0.0.1",
         // -A: the paths (XDG dirs, config file), the Claude binary and the env are only known at run time.
         "lares": "deno run -A packages/core/main.ts",
+        "replay": "deno run -A packages/core/main.ts replay",
         "schemas": "deno run --allow-write=packages/protocol/schemas packages/protocol/schemas.ts && deno run --allow-write=packages/core/schemas packages/core/config/schemas.ts",
         // -A: the SDK spawns the Claude binary, which reads the login, the env and the network.
         "test:live": "deno test -A packages/core/live/*.ts"
