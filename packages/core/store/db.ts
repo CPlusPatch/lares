@@ -54,6 +54,7 @@ const migrations: readonly string[] = [
         UNIQUE (conversation_id, uuid)
     );
     `,
+    "ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
 ];
 
 /** Runs the migrations the database has not seen yet. Throws if the database is newer than the code. */
