@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import MISSING, asdict, dataclass, field, fields
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, ClassVar, Literal, get_args, get_origin
@@ -93,6 +93,7 @@ class TurnState:
     type: ClassVar[str] = "turn_state"
     turn_id: str
     state: TurnStateName
+    ends_conversation: bool = False
 
 
 @dataclass(frozen=True)
@@ -178,7 +179,7 @@ def decode(text: str) -> CoreMessage:
     values = {}
     for spec in fields(cls):
         if spec.name not in data:
-            if spec.default is None:
+            if spec.default is not MISSING:
                 continue
 
             raise ProtocolError(f"{cls.type}.{spec.name} is missing")

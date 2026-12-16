@@ -136,6 +136,20 @@ def test_the_window_waits_for_the_audio_to_drain() -> None:
     assert rig.chimes == ["listening", "listening"]
 
 
+@pytest.mark.parametrize("text", ["Of course.", "Anything else?"])
+def test_a_reply_that_ends_the_conversation_gets_no_window(text: str) -> None:
+    rig = Rig()
+    rig.start_conversation()
+
+    rig.reply("t1", text, ends=True)
+    waiting = rig.chimes.copy()
+    rig.drain()
+
+    assert waiting == ["listening"]
+    assert rig.chimes == ["listening", "idle"]
+    assert rig.media == ["quiet", "restore"]
+
+
 def test_a_turn_that_is_done_after_the_audio_drained_opens_the_window() -> None:
     rig = Rig()
     rig.start_conversation()

@@ -265,6 +265,7 @@ class Endpoint:
             return
 
         turn.state = message.state
+        turn.ends_conversation = message.ends_conversation
         match message.state:
             case TurnStateName.CANCELLED:
                 self._player.abort()

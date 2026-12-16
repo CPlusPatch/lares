@@ -42,7 +42,7 @@ def next_step(turn: Turn, config: FollowUpConfig) -> Window | Over | None:
 
 
 def _after_done(turn: Turn, config: FollowUpConfig) -> Window | Over:
-    if turn.windowed:
+    if turn.windowed or turn.ends_conversation:
         return Over("idle")
 
     if turn.reply.strip():

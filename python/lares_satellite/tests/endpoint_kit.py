@@ -235,10 +235,10 @@ class Rig:
         self.player.busy = False
         self.endpoint.drained()
 
-    def state(self, turn: str, state: TurnStateName) -> None:
-        self.say(TurnState(turn, state))
+    def state(self, turn: str, state: TurnStateName, *, ends: bool = False) -> None:
+        self.say(TurnState(turn, state, ends))
 
-    def reply(self, turn: str, text: str, *, pcm: bytes = b"pcm") -> None:
+    def reply(self, turn: str, text: str, *, pcm: bytes = b"pcm", ends: bool = False) -> None:
         """The core replies aloud and finishes the turn. The player is still busy."""
         self.say(
             TurnState(turn, TurnStateName.REPLYING),
@@ -246,7 +246,7 @@ class Rig:
             AudioStart(turn, 22050),
         )
         self.audio(pcm)
-        self.say(AudioStop(turn), TurnState(turn, TurnStateName.DONE))
+        self.say(AudioStop(turn), TurnState(turn, TurnStateName.DONE, ends))
 
     def ask(self, turn: str, question: str = "Delete the note?") -> None:
         """The core asks for a confirmation, and speaks the question."""

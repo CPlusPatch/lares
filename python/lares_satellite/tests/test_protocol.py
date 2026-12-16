@@ -65,6 +65,9 @@ def test_encode_omits_none_fields() -> None:
 
 def test_decode_builds_the_message() -> None:
     assert decode('{"type":"welcome","v":1,"session_id":"s1"}') == Welcome(1, "s1")
+    assert decode(
+        '{"type":"turn_state","turn_id":"t","state":"done","ends_conversation":true}'
+    ) == TurnState("t", TurnStateName.DONE, True)
     assert decode('{"type":"turn_state","turn_id":"t","state":"replying"}') == TurnState(
         "t", TurnStateName.REPLYING
     )
@@ -121,6 +124,10 @@ def test_decode_keeps_the_optional_turn_id_of_an_error() -> None:
         ('{"type":"welcome","v":true,"session_id":"s"}', "welcome.v"),
         ('{"type":"turn_state","turn_id":"t","state":"sleeping"}', "turn_state.state"),
         ('{"type":"turn_state","turn_id":"t","state":1}', "turn_state.state"),
+        (
+            '{"type":"turn_state","turn_id":"t","state":"done","ends_conversation":"yes"}',
+            "turn_state.ends_conversation",
+        ),
         ('{"type":"error","code":"odd","message":"x"}', "error.code"),
         ('{"type":"error","code":"internal","message":"x","turn_id":""}', "error.turn_id"),
         (

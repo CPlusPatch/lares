@@ -22,6 +22,7 @@ class Turn:
     transcript: str | None = None
     question: Question = "none"
     windowed: bool = False
+    ends_conversation: bool = False
     chimed_error: bool = False
 
     @property
