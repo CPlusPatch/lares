@@ -1,0 +1,14 @@
+# Nix build outputs
+result
+result-*
+
+# direnv cache
+.direnv/
+
+# Dependencies installed by deno install (see nix/deps.nix)
+vendor/
+node_modules/
+
+# uv's environment and Python caches
+.venv/
+__pycache__/

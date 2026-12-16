@@ -1,0 +1,43 @@
+{
+    "version": "0.0.0",
+    "vendor": true,
+    "workspace": [
+        "./packages/core",
+        "./packages/dashboard",
+        "./packages/endpoint-web",
+        "./packages/protocol",
+        "./packages/tools-desktop",
+        "./packages/tools-homeassistant",
+        "./packages/tools-media"
+    ],
+    "exclude": ["python"],
+    "tasks": {
+        "fmt": "deno fmt",
+        "lint": "deno lint",
+        "check": "deno check",
+        "test": "deno test --parallel",
+        "lares": "deno run packages/core/main.ts"
+    },
+    "fmt": {
+        "indentWidth": 4,
+        "lineWidth": 100
+    },
+    "lint": {
+        "plugins": ["./lint/plugin.ts"],
+        "rules": {
+            "tags": ["recommended"],
+            "include": [
+                "ban-ts-comment",
+                "explicit-module-boundary-types",
+                "no-console",
+                "no-explicit-any",
+                "no-non-null-assertion",
+                "no-unused-vars",
+                "verbatim-module-syntax"
+            ]
+        }
+    },
+    "imports": {
+        "@std/assert": "jsr:@std/assert@1.0.19"
+    }
+}
