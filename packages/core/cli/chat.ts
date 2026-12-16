@@ -135,9 +135,12 @@ const parseMessage = (data: unknown): CoreMessage | undefined => {
     return result.data;
 };
 
-/** Calls `onLine` for each line of stdin. It returns at end of input. */
-const readLines = async (onLine: (line: string) => void): Promise<void> => {
-    const reader = Deno.stdin.readable.pipeThrough(new TextDecoderStream()).getReader();
+/** Calls `onLine` for each line of `input`. It returns at end of input. */
+const readLines = async (
+    input: ReadableStream<Uint8Array>,
+    onLine: (line: string) => void,
+): Promise<void> => {
+    const reader = input.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
 
     for (;;) {
@@ -155,9 +158,16 @@ const readLines = async (onLine: (line: string) => void): Promise<void> => {
 };
 
 /** Connects, chats until stdin ends or the connection drops, and returns the exit code. */
-const runChat = async (
-    options: { url: string; device: string; token: string },
+export const runChat = async (
+    options: {
+        url: string;
+        device: string;
+        token: string;
+        input: ReadableStream<Uint8Array>;
+        print: (text: string) => void;
+    },
 ): Promise<number> => {
+    const { print } = options;
     const socket = new WebSocket(options.url);
     const exit = Promise.withResolvers<number>();
     let state = initialChatState;
@@ -208,7 +218,7 @@ const runChat = async (
                 leave(1);
             } else if (message.type === "welcome") {
                 ready = true;
-                readLines((line) => {
+                readLines(options.input, (line) => {
                     if (!line.trim() || leaving !== undefined) return;
 
                     send({ type: "text", text: line });
@@ -267,5 +277,13 @@ export const chatCommand = new Command()
 
         await setUpLogging({ level: "warning" });
 
-        Deno.exit(await runChat({ url, device: device ?? Deno.hostname(), token }));
+        Deno.exit(
+            await runChat({
+                url,
+                device: device ?? Deno.hostname(),
+                token,
+                input: Deno.stdin.readable,
+                print,
+            }),
+        );
     });
