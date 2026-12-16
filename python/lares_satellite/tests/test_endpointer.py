@@ -117,3 +117,39 @@ def test_a_longer_frame_uses_every_window_and_stops_at_the_first_end() -> None:
     status = endpointer.feed(np.zeros(WINDOW * 40, dtype=np.int16))
 
     assert status is Status.END
+
+
+def test_reset_can_shorten_the_start_timeout_until_the_next_reset() -> None:
+    endpointer = Endpointer(ScriptedVad([0.0] * 40), start_timeout_s=5.0)
+    endpointer.reset(start_timeout_s=0.1)
+    used = 0
+
+    while endpointer.feed(FRAME) is Status.LISTENING:
+        used += 1
+    endpointer.reset()
+    status, _ = run([0.0] * 40)
+
+    assert used + 1 == 4
+    assert status is Status.LISTENING
+
+
+def test_speaking_is_true_from_the_first_confirmed_speech_until_reset() -> None:
+    endpointer = Endpointer(ScriptedVad([0.9] * 5 + [0.0] * 2))
+
+    flags = []
+    for _ in range(7):
+        endpointer.feed(FRAME)
+        flags.append(endpointer.speaking)
+    endpointer.reset()
+
+    assert flags == [False, False, False, False, True, True, True]
+    assert not endpointer.speaking
+
+
+def test_waiting_for_speech_does_not_shorten_a_late_utterance() -> None:
+    endpointer = Endpointer(ScriptedVad([0.0] * 20 + [0.9] * 100), max_s=1.0)
+    endpointer.reset(start_timeout_s=1.0)
+
+    statuses = [endpointer.feed(FRAME) for _ in range(60)]
+
+    assert set(statuses) == {Status.LISTENING}

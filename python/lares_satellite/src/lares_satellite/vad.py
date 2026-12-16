@@ -73,12 +73,27 @@ class Endpointer:
         self._vad = vad
         self._threshold = threshold
         self._silence = silence_s * SAMPLE_RATE
-        self._start_timeout = start_timeout_s * SAMPLE_RATE
+        self._default_start_timeout = start_timeout_s * SAMPLE_RATE
         self._max = max_s * SAMPLE_RATE
         self.reset()
 
-    def reset(self) -> None:
+    @property
+    def speaking(self) -> bool:
+        """Whether speech has started since the last `reset`."""
+        return self._speaking
+
+    def reset(self, start_timeout_s: float | None = None) -> None:
+        """Starts over. `start_timeout_s` replaces the start timeout until the next `reset`.
+
+        It also extends `max_s`, so waiting doesn't shorten a late utterance.
+        """
         self._vad.reset()
+        self._start_timeout = (
+            self._default_start_timeout
+            if start_timeout_s is None
+            else start_timeout_s * SAMPLE_RATE
+        )
+        self._limit = self._max + (start_timeout_s or 0.0) * SAMPLE_RATE
         self._elapsed = 0
         self._active = False
         self._run = 0
@@ -110,7 +125,7 @@ class Endpointer:
             self._quiet += WINDOW
 
         if self._speaking:
-            if self._quiet >= self._silence or self._elapsed >= self._max:
+            if self._quiet >= self._silence or self._elapsed >= self._limit:
                 return Status.END
         elif self._elapsed >= self._start_timeout:
             return Status.NO_SPEECH
