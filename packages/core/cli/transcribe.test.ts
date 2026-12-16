@@ -3,26 +3,11 @@ import { SpeechError } from "../speech/errors.ts";
 import { withService } from "../speech/test_service.ts";
 import { encodeWav } from "../speech/wav.ts";
 import { fakeProcess, serving, sttInfo } from "./test_speech.ts";
-import { pcmFrames, transcribeFile } from "./transcribe.ts";
+import { transcribeFile } from "./transcribe.ts";
 
 const mono = { rate: 16000, width: 2, channels: 1 };
 
 const wavOf = (bytes: number): Uint8Array => encodeWav(mono, [new Uint8Array(bytes).fill(7)]);
-
-const lengths = async (pcm: Uint8Array, format = mono): Promise<number[]> =>
-    (await Array.fromAsync(pcmFrames(pcm, format))).map((frame) => frame.length);
-
-Deno.test("PCM is split into frames of 100 ms with a shorter last one", async () => {
-    assertEquals(await lengths(new Uint8Array(7000)), [3200, 3200, 600]);
-    assertEquals(await lengths(new Uint8Array(3200)), [3200]);
-    assertEquals(await lengths(new Uint8Array(0)), []);
-});
-
-Deno.test("a frame holds whole samples of every channel", async () => {
-    const stereo = { rate: 44100, width: 2, channels: 2 };
-
-    assertEquals(await lengths(new Uint8Array(40000), stereo), [17640, 17640, 4720]);
-});
 
 Deno.test("transcribeFile sends the file's audio in frames and returns the transcript", async () => {
     const handler = serving(sttInfo, async (session) => {

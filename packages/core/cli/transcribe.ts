@@ -1,28 +1,13 @@
 import { Command } from "@cliffy/command";
 import { loadConfig } from "../config/load.ts";
 import { setUpLogging } from "../log.ts";
-import type { AudioFormat } from "../speech/audio.ts";
+import { pcmFrames } from "../speech/audio.ts";
 import { type SpeechConfig, type SpeechOptions, startService } from "../speech/services.ts";
 import { transcribe } from "../speech/stt.ts";
 import { decodeWav } from "../speech/wav.ts";
 import { print } from "./output.ts";
 import { runTask } from "./run.ts";
 import { requireService } from "./speech_config.ts";
-
-const frameMs = 100;
-
-/** Splits `pcm` into frames of about 100 ms, each a whole number of samples. */
-export const pcmFrames = async function* (
-    pcm: Uint8Array,
-    format: AudioFormat,
-): AsyncGenerator<Uint8Array> {
-    const frameBytes = Math.max(1, Math.floor(format.rate * frameMs / 1000)) * format.channels *
-        format.width;
-
-    for (let offset = 0; offset < pcm.length; offset += frameBytes) {
-        yield pcm.subarray(offset, offset + frameBytes);
-    }
-};
 
 /**
  * Reads the WAV at `path` and has the speech-to-text service in `config` transcribe it. The file is
