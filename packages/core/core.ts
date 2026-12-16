@@ -2,6 +2,7 @@ import { dirname } from "node:path";
 import type { CoreMessage } from "@lares/protocol";
 import { agentSdkBrain } from "./brain/agent_sdk.ts";
 import type { Brain } from "./brain/brain.ts";
+import { systemPrompt } from "./brain/system_prompt.ts";
 import type { Config } from "./config/load.ts";
 import { conversationRunner, type ConversationSession } from "./conversation/runner.ts";
 import type { SpeechService } from "./speech/services.ts";
@@ -34,8 +35,12 @@ export const createCore = (
     options: { config: Config; brain?: (gateway: ToolGateway) => Brain; tts?: SpeechService },
 ): Core => {
     const { config } = options;
-    const makeBrain = options.brain ??
-        ((gateway) => agentSdkBrain({ gateway, models: config.brain.models }));
+    const makeBrain = (gateway: ToolGateway, speaks: boolean): Brain =>
+        options.brain?.(gateway) ?? agentSdkBrain({
+            gateway,
+            models: config.brain.models,
+            systemPrompt: systemPrompt({ name: config.assistant.name, speaks }),
+        });
 
     if (config.store.path !== ":memory:") {
         Deno.mkdirSync(dirname(config.store.path), { recursive: true });
@@ -72,6 +77,7 @@ export const createCore = (
                 brain: (confirm) =>
                     makeBrain(
                         toolGateway({ sources: [tools], policy: config.policy, audit, confirm }),
+                        tts !== undefined && sendAudio !== undefined,
                     ),
                 tier: config.brain.default_tier,
                 confirmationTimeoutMs: config.confirmations.timeout_s * 1000,

@@ -75,6 +75,7 @@ export const agentSdkBrain = (
     options: {
         readonly gateway: ToolGateway;
         readonly models?: Partial<Record<BrainTier, string>>;
+        readonly systemPrompt?: string;
         readonly sdk?: Sdk;
     },
 ): Brain => {
@@ -162,6 +163,7 @@ export const agentSdkBrain = (
                         settingSources: [],
                         persistSession: false,
                         model,
+                        systemPrompt: options.systemPrompt,
                     },
                 });
 

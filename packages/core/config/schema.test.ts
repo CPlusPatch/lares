@@ -7,11 +7,20 @@ Deno.test("an empty config is valid and gets defaults", () => {
     const config = configSchema.parse({});
 
     assertEquals(config.log, { level: "info" });
+    assertEquals(config.assistant, { name: "Lares" });
     assertEquals(config.brain, { default_tier: "fast", models: defaultModels });
     assertEquals(config.confirmations.timeout_s, 30);
     assertEquals(config.policy, { classes: {}, tools: {} });
     assertEquals(config.endpoint, { host: "127.0.0.1", port: 7770, devices: {} });
     assertEquals(config.speech, {});
+});
+
+Deno.test("the assistant's name can't be blank", () => {
+    assertEquals(
+        configSchema.parse({ assistant: { name: " Jeeves " } }).assistant.name,
+        "Jeeves",
+    );
+    assertThrows(() => configSchema.parse({ assistant: { name: " " } }));
 });
 
 Deno.test("endpoint port is coerced from a string and kept in range", () => {

@@ -206,6 +206,16 @@ const gateway = toolGateway({
     confirm: denyConfirm,
 });
 
+Deno.test("the SDK gets the system prompt", async () => {
+    const calls: Call[] = [];
+    const { sdk } = fakeSdk(fakeQuery(calls, [result("success")]).run);
+    const brain = agentSdkBrain({ gateway, sdk, systemPrompt: "Be brief." });
+
+    await collect(brain.stream(turn()));
+
+    assertEquals(calls[0].options?.systemPrompt, "Be brief.");
+});
+
 Deno.test("the SDK runs outside any project and without auto memory", async () => {
     const calls: Call[] = [];
     const { sdk } = fakeSdk(fakeQuery(calls, [result("success")]).run);

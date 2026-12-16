@@ -28,6 +28,18 @@
             },
             "additionalProperties": false
         },
+        "assistant": {
+            "default": {},
+            "type": "object",
+            "properties": {
+                "name": {
+                    "default": "Lares",
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "additionalProperties": false
+        },
         "store": {
             "default": {},
             "type": "object",

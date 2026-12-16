@@ -43,6 +43,9 @@ export const configSchema = z.strictObject({
         level: z.enum(["debug", "info", "warning", "error"]).default("info"),
         format: z.enum(["pretty", "json"]).optional(),
     }).prefault({}),
+    assistant: z.strictObject({
+        name: z.string().trim().min(1).default("Lares"),
+    }).prefault({}),
     store: z.strictObject({ path: z.string().optional() }).prefault({}),
     brain: z.strictObject({
         default_tier: brainTier.default("fast"),

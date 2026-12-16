@@ -54,6 +54,13 @@ By default `chat` connects to `ws://127.0.0.1:7770` and names the device after y
 (`--url` and `--device` change that). When Lares asks for confirmation, answer yes or no (oui and
 non work too). Ctrl+C stops the current reply, or quits if there isn't one.
 
+To give the assistant another name, set it in the config:
+
+```toml
+[assistant]
+name = "Jeeves"
+```
+
 ## Speech services
 
 Home Assistant or any other Wyoming client can use the speech services too. Run them from inside
