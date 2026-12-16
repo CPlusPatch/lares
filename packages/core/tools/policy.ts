@@ -18,6 +18,6 @@ export const defaultPolicy: Policy = {
     tools: { WebSearch: "allow", WebFetch: "allow" },
 };
 
-/** The verdict for a tool: its override if it has one, else its effect class's. */
+/** The verdict for a tool: its override if it has one, else its effect class's. Destructive tools are always denied. */
 export const verdictFor = (policy: Policy, name: string, effect_class: EffectClass): Verdict =>
-    policy.tools[name] ?? policy.classes[effect_class];
+    effect_class === "destructive" ? "deny" : policy.tools[name] ?? policy.classes[effect_class];

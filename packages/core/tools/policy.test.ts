@@ -17,3 +17,13 @@ Deno.test("verdictFor lets a per-tool override beat the class", () => {
         "deny",
     );
 });
+
+Deno.test("verdictFor denies destructive tools whatever the policy says", () => {
+    const policy = {
+        classes: { ...defaultPolicy.classes, destructive: "allow" },
+        tools: { wipe: "allow" },
+    } as const;
+
+    assertEquals(verdictFor(policy, "wipe", "destructive"), "deny");
+    assertEquals(verdictFor(policy, "other", "destructive"), "deny");
+});
