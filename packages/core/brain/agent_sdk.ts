@@ -181,6 +181,8 @@ export const agentSdkBrain = (
                     abortController: controller,
                     includePartialMessages: true,
                     mcpServers: { [serverName]: server },
+                    // Without this, the login's claude.ai connectors end up in the context.
+                    strictMcpConfig: true,
                     tools,
                     permissionMode: "default",
                     canUseTool,

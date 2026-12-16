@@ -255,7 +255,7 @@ Deno.test("the SDK gets the system prompt", async () => {
     assertEquals(calls[0].options?.systemPrompt, "Be brief.");
 });
 
-Deno.test("the SDK runs outside any project and without auto memory", async () => {
+Deno.test("the SDK runs outside any project, without auto memory or other MCP servers", async () => {
     const calls: Call[] = [];
     const { sdk } = fakeSdk(fakeQuery(calls, [result("success")]).run);
     const brain = agentSdkBrain({ gateway, sdk });
@@ -268,6 +268,7 @@ Deno.test("the SDK runs outside any project and without auto memory", async () =
         autoCompactWindow: 100_000,
     });
     assertEquals(calls[0].options?.settingSources, []);
+    assertEquals(calls[0].options?.strictMcpConfig, true);
 });
 
 Deno.test("each tier gets its model", async () => {
