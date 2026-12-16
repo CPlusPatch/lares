@@ -3,6 +3,7 @@ export type BrainTier = "fast" | "deep";
 
 /** One turn for a brain to answer. */
 export type BrainTurn = {
+    readonly turn_id: string;
     readonly prompt: string;
     readonly tier: BrainTier;
     readonly signal: AbortSignal;

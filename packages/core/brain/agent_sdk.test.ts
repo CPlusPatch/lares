@@ -1,6 +1,12 @@
 import { assertEquals, assertRejects } from "@std/assert";
-import type { query, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { agentSdkBrain, textDeltas } from "./agent_sdk.ts";
+import { z } from "zod";
+import type { CanUseTool, query, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { memoryAudit } from "../tools/audit.ts";
+import { calculatorTool } from "../tools/calculator.ts";
+import { type Confirm, type ToolGateway, toolGateway } from "../tools/gateway.ts";
+import { defaultPolicy, type Policy } from "../tools/policy.ts";
+import { defineTool } from "../tools/tool.ts";
+import { agentSdkBrain, type Sdk, textDeltas } from "./agent_sdk.ts";
 import type { BrainTier } from "./brain.ts";
 
 // The SDK's messages are large, so tests build only the fields the adapter reads.
@@ -104,24 +110,83 @@ const fakeQuery = (calls: Call[], messages: readonly SDKMessage[] = []) => {
     return { run, closed: () => closed };
 };
 
-Deno.test("each tier gets its model, and only the web tools are allowed", async () => {
+type ToolCall = { name: string; description: string; shape: unknown; handler: Handler };
+type Handler = (args: Record<string, unknown>, extra: unknown) => Promise<unknown>;
+
+// Stubs record what the brain hands the SDK; `servers` holds the options of each server built.
+const fakeSdk = (run: typeof query) => {
+    const registered: ToolCall[] = [];
+    const servers: { name: string; version: string; tools: ToolCall[] }[] = [];
+    const sdk = {
+        query: run,
+        tool: (name: string, description: string, shape: unknown, handler: Handler) => {
+            const call = { name, description, shape, handler };
+            registered.push(call);
+
+            return call;
+        },
+        createSdkMcpServer: (options: { name: string; version: string; tools: ToolCall[] }) => {
+            servers.push(options);
+
+            return options;
+        },
+    } as unknown as Sdk;
+
+    return { sdk, registered, servers };
+};
+
+const denyConfirm: Confirm = () => Promise.resolve(false);
+
+const throwingTool = defineTool({
+    name: "boom",
+    description: "Always fails.",
+    effect_class: "read",
+    timeout_ms: 1000,
+    input: z.strictObject({}),
+    run: () => Promise.reject(new Error("it broke")),
+});
+
+const setup = (options: { policy?: Policy; messages?: readonly SDKMessage[] } = {}) => {
+    const calls: Call[] = [];
+    const { run } = fakeQuery(calls, options.messages ?? [text("a"), result("success")]);
+    const audit = memoryAudit();
+    const gateway = toolGateway({
+        sources: [[calculatorTool(), throwingTool]],
+        audit,
+        confirm: denyConfirm,
+        policy: options.policy,
+    });
+    const stubs = fakeSdk(run);
+    const brain = agentSdkBrain({ gateway, sdk: stubs.sdk });
+
+    return { calls, audit, brain, ...stubs };
+};
+
+const turn = (signal: AbortSignal = new AbortController().signal) =>
+    ({ turn_id: "turn-1", prompt: "p", tier: "fast", signal }) as const;
+
+const gateway = toolGateway({
+    sources: [[]],
+    audit: memoryAudit(),
+    confirm: denyConfirm,
+});
+
+Deno.test("each tier gets its model", async () => {
     const models: Record<BrainTier, string> = { fast: "small", deep: "big" };
 
     for (const tier of ["fast", "deep"] as const) {
         const calls: Call[] = [];
         const { run, closed } = fakeQuery(calls, [text("hi"), result("success")]);
-        const brain = agentSdkBrain({ models, query: run });
+        const brain = agentSdkBrain({ gateway, models, sdk: fakeSdk(run).sdk });
 
         const deltas = await collect(
-            brain.stream({ prompt: "p", tier, signal: new AbortController().signal }),
+            brain.stream({ turn_id: "t", prompt: "p", tier, signal: new AbortController().signal }),
         );
 
         assertEquals(deltas, ["hi"]);
         assertEquals(calls[0].prompt, "p");
         assertEquals(calls[0].options?.model, models[tier]);
         assertEquals(calls[0].options?.tools, ["WebSearch", "WebFetch"]);
-        assertEquals(calls[0].options?.allowedTools, ["WebSearch", "WebFetch"]);
-        assertEquals(calls[0].options?.permissionMode, "dontAsk");
         assertEquals(calls[0].options?.settingSources, []);
         assertEquals(closed(), 1);
     }
@@ -132,11 +197,16 @@ Deno.test("aborting the turn aborts the controller given to the SDK", async () =
     const { run } = fakeQuery(calls, [text("a"), text("b")]);
     const controller = new AbortController();
     const reason = new Error("stop");
-    const brain = agentSdkBrain({ query: run });
+    const brain = agentSdkBrain({ gateway, sdk: fakeSdk(run).sdk });
 
     const error = await assertRejects(async () => {
         for await (
-            const _ of brain.stream({ prompt: "p", tier: "fast", signal: controller.signal })
+            const _ of brain.stream({
+                turn_id: "t",
+                prompt: "p",
+                tier: "fast",
+                signal: controller.signal,
+            })
         ) {
             controller.abort(reason);
         }
@@ -152,10 +222,12 @@ Deno.test("a turn already aborted rejects without starting the SDK", async () =>
     const controller = new AbortController();
     const reason = new Error("stop");
     controller.abort(reason);
-    const brain = agentSdkBrain({ query: run });
+    const brain = agentSdkBrain({ gateway, sdk: fakeSdk(run).sdk });
 
     const error = await assertRejects(() =>
-        collect(brain.stream({ prompt: "p", tier: "fast", signal: controller.signal }))
+        collect(
+            brain.stream({ turn_id: "t", prompt: "p", tier: "fast", signal: controller.signal }),
+        )
     );
 
     assertEquals(error, reason);
@@ -179,11 +251,16 @@ Deno.test("an aborted turn closes the query", async () => {
     const calls: Call[] = [];
     const { run, closed } = fakeQuery(calls, [text("a"), text("b")]);
     const controller = new AbortController();
-    const brain = agentSdkBrain({ query: run });
+    const brain = agentSdkBrain({ gateway, sdk: fakeSdk(run).sdk });
 
     await assertRejects(async () => {
         for await (
-            const _ of brain.stream({ prompt: "p", tier: "fast", signal: controller.signal })
+            const _ of brain.stream({
+                turn_id: "t",
+                prompt: "p",
+                tier: "fast",
+                signal: controller.signal,
+            })
         ) {
             controller.abort(new Error("stop"));
         }
@@ -196,9 +273,11 @@ Deno.test("a finished turn no longer passes aborts on to the SDK", async () => {
     const calls: Call[] = [];
     const { run } = fakeQuery(calls, [text("a"), result("success")]);
     const controller = new AbortController();
-    const brain = agentSdkBrain({ query: run });
+    const brain = agentSdkBrain({ gateway, sdk: fakeSdk(run).sdk });
 
-    await collect(brain.stream({ prompt: "p", tier: "fast", signal: controller.signal }));
+    await collect(
+        brain.stream({ turn_id: "t", prompt: "p", tier: "fast", signal: controller.signal }),
+    );
     controller.abort();
 
     assertEquals(calls[0].options?.abortController?.signal.aborted, false);
@@ -207,16 +286,173 @@ Deno.test("a finished turn no longer passes aborts on to the SDK", async () => {
 Deno.test("an error result through the brain rejects and closes the query", async () => {
     const calls: Call[] = [];
     const { run, closed } = fakeQuery(calls, [result("error_during_execution")]);
-    const brain = agentSdkBrain({ query: run });
+    const brain = agentSdkBrain({ gateway, sdk: fakeSdk(run).sdk });
 
     await assertRejects(
         () =>
             collect(
-                brain.stream({ prompt: "p", tier: "fast", signal: new AbortController().signal }),
+                brain.stream(turn()),
             ),
         Error,
         "error_during_execution",
     );
 
     assertEquals(closed(), 1);
+});
+
+Deno.test("the query gets the gateway tools as one server, and the web tools", async () => {
+    const { calls, brain, servers } = setup();
+
+    await collect(brain.stream(turn()));
+
+    const options = calls[0].options;
+    assertEquals(servers.length, 1);
+    assertEquals(servers[0].name, "lares");
+    assertEquals(servers[0].tools.map((t) => t.name), ["calculator", "boom"]);
+    assertEquals(Object.keys(options?.mcpServers ?? {}), ["lares"]);
+    assertEquals(options?.mcpServers?.lares, servers[0] as unknown);
+    assertEquals("allowedTools" in (options ?? {}), false);
+    assertEquals(options?.tools, ["WebSearch", "WebFetch"]);
+    assertEquals(options?.permissionMode, "default");
+});
+
+Deno.test("a tool handler calls the gateway with the turn id and maps the results", async () => {
+    const { brain, registered } = setup();
+    await collect(brain.stream(turn()));
+    const handler = (name: string): Handler => {
+        const found = registered.find((t) => t.name === name);
+        if (!found) throw new Error(`No tool ${name}`);
+
+        return found.handler;
+    };
+
+    const ok = await handler("calculator")({ expression: "1 + 2" }, {});
+    const bad = await handler("calculator")({ expression: 5 }, {});
+    const failed = await handler("boom")({}, {});
+
+    assertEquals(ok, { content: [{ type: "text", text: "3" }] });
+    assertEquals((bad as { isError: boolean }).isError, true);
+    assertEquals(failed, { content: [{ type: "text", text: "it broke" }], isError: true });
+});
+
+Deno.test("a tool handler rejects once the turn is aborted", async () => {
+    const { brain, registered } = setup();
+    const controller = new AbortController();
+    const reason = new Error("stop");
+    await collect(brain.stream(turn(controller.signal)));
+    controller.abort(reason);
+
+    const error = await assertRejects(() =>
+        registered[0].handler({ expression: "1" }, {}) as Promise<unknown>
+    );
+
+    assertEquals(error, reason);
+});
+
+const ask = (
+    canUseTool: CanUseTool,
+    name: string,
+    signal = new AbortController().signal,
+    mcpServer?: { name: string; source: "sdk" | "project" },
+) => canUseTool(
+    name,
+    { query: "x" },
+    {
+        signal,
+        toolUseID: "u1",
+        requestId: "r1",
+        ...(mcpServer ? { mcpServer } : {}),
+    } as Parameters<CanUseTool>[2],
+);
+
+const permission = async (
+    options: Parameters<typeof setup>[0],
+    name: string,
+    signal?: AbortSignal,
+) => {
+    const { calls, audit, brain } = setup(options);
+    await collect(brain.stream(turn(signal)));
+    const canUseTool = calls[0].options?.canUseTool as CanUseTool;
+
+    const decision = await ask(canUseTool, name);
+
+    return { decision, audit };
+};
+
+Deno.test("WebSearch is allowed under the default policy and audited as egress", async () => {
+    const { decision, audit } = await permission({}, "WebSearch");
+
+    assertEquals(decision, { behavior: "allow" });
+    assertEquals(audit.entries().map((e) => [e.tool, e.effect_class, e.outcome, e.turn_id]), [
+        ["WebSearch", "egress", "allowed", "turn-1"],
+    ]);
+});
+
+Deno.test("WebSearch is denied when the policy denies it", async () => {
+    const policy: Policy = { ...defaultPolicy, tools: { WebSearch: "deny" } };
+
+    const { decision } = await permission({ policy }, "WebSearch");
+
+    assertEquals(decision?.behavior, "deny");
+});
+
+Deno.test("a tool outside the web tools is denied", async () => {
+    const { decision, audit } = await permission({}, "Bash");
+
+    assertEquals(decision, { behavior: "deny", message: "Bash is not available" });
+    assertEquals(audit.entries(), []);
+});
+
+Deno.test("a cancelled authorization is denied as Cancelled", async () => {
+    const controller = new AbortController();
+    const { calls, brain } = setup();
+    await collect(brain.stream(turn(controller.signal)));
+    controller.abort(new Error("stop"));
+
+    const canUseTool = calls[0].options?.canUseTool as CanUseTool;
+    const decision = await ask(canUseTool, "WebSearch", controller.signal);
+
+    assertEquals(decision, { behavior: "deny", message: "Cancelled" });
+});
+
+Deno.test("gateway tools from the in-process server are allowed, anything else is denied", async () => {
+    const { calls, brain, audit } = setup();
+    await collect(brain.stream(turn()));
+    const canUseTool = calls[0].options?.canUseTool as CanUseTool;
+    const signal = new AbortController().signal;
+    const sdkServer = { name: "lares", source: "sdk" } as const;
+
+    const known = await ask(canUseTool, "mcp__lares__calculator", signal, sdkServer);
+    const unknown = await ask(canUseTool, "mcp__lares__nope", signal, sdkServer);
+    const foreign = await ask(canUseTool, "mcp__lares__calculator", signal, {
+        name: "lares",
+        source: "project",
+    });
+    const unsourced = await ask(canUseTool, "mcp__lares__calculator", signal);
+
+    assertEquals(known, { behavior: "allow" });
+    assertEquals(unknown?.behavior, "deny");
+    assertEquals(foreign?.behavior, "deny");
+    assertEquals(unsourced?.behavior, "deny");
+    assertEquals(audit.entries(), []);
+});
+
+Deno.test("an authorization that fails is denied with the failure message", async () => {
+    const failing = {
+        tools: [],
+        call: () => Promise.reject(new Error("unused")),
+        authorize: () => Promise.reject(new Error("audit down")),
+    } as ToolGateway;
+    const calls: Call[] = [];
+    const { run } = fakeQuery(calls, [result("success")]);
+    const brain = agentSdkBrain({ gateway: failing, sdk: fakeSdk(run).sdk });
+    await collect(brain.stream(turn()));
+
+    const canUseTool = calls[0].options?.canUseTool as CanUseTool;
+    const decision = await ask(canUseTool, "WebSearch");
+
+    assertEquals(decision, {
+        behavior: "deny",
+        message: "The permission check for WebSearch failed",
+    });
 });

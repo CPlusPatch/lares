@@ -1,5 +1,12 @@
-import type { query, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type {
+    CanUseTool,
+    createSdkMcpServer,
+    query,
+    SDKMessage,
+    tool,
+} from "@anthropic-ai/claude-agent-sdk";
 import { getLogger } from "@logtape/logtape";
+import type { ToolGateway } from "../tools/gateway.ts";
 import type { Brain, BrainTier } from "./brain.ts";
 
 const logger = getLogger(["lares", "brain"]);
@@ -11,6 +18,14 @@ const defaultModels: Record<BrainTier, string> = {
 };
 
 const tools = ["WebSearch", "WebFetch"];
+const serverName = "lares";
+
+/** The SDK functions the brain uses. */
+export type Sdk = {
+    readonly query: typeof query;
+    readonly tool: typeof tool;
+    readonly createSdkMcpServer: typeof createSdkMcpServer;
+};
 
 /**
  * The text deltas of the main agent in `messages`. Throws on an error result, and on abort
@@ -48,13 +63,19 @@ export const textDeltas = async function* (
     }
 };
 
-/** A brain backed by the Agent SDK and the local Claude Code login, with web tools only. */
+/**
+ * A brain backed by the Agent SDK and the local Claude Code login. Every tool call goes through
+ * `gateway`: its own tools as an in-process MCP server, and WebSearch and WebFetch by asking
+ * `gateway.authorize` first.
+ */
 export const agentSdkBrain = (
     options: {
+        readonly gateway: ToolGateway;
         readonly models?: Partial<Record<BrainTier, string>>;
-        readonly query?: typeof query;
-    } = {},
+        readonly sdk?: Sdk;
+    },
 ): Brain => {
+    const { gateway } = options;
     const models = { ...defaultModels, ...options.models };
 
     return {
@@ -62,7 +83,56 @@ export const agentSdkBrain = (
             turn.signal.throwIfAborted();
 
             // Loaded here because the SDK reads environment variables when it is imported.
-            const run = options.query ?? (await import("@anthropic-ai/claude-agent-sdk")).query;
+            const sdk = options.sdk ?? await import("@anthropic-ai/claude-agent-sdk");
+            const context = { turn_id: turn.turn_id, signal: turn.signal };
+            const server = sdk.createSdkMcpServer({
+                name: serverName,
+                version: "0.0.0",
+                tools: gateway.tools.map((t) =>
+                    sdk.tool(t.name, t.description, t.input.shape, async (args) => {
+                        const result = await gateway.call(t.name, args, context);
+
+                        return result.ok
+                            ? { content: [{ type: "text", text: result.text }] }
+                            : { content: [{ type: "text", text: result.error }], isError: true };
+                    })
+                ),
+            });
+            const canUseTool: CanUseTool = async (name, input, permission) => {
+                const prefix = `mcp__${serverName}__`;
+
+                // The gateway applies its policy inside `call`, so its own tools need no second check.
+                if (
+                    name.startsWith(prefix) && permission.mcpServer?.source === "sdk" &&
+                    gateway.tools.some((t) => t.name === name.slice(prefix.length))
+                ) {
+                    return { behavior: "allow" };
+                }
+                if (!tools.includes(name)) {
+                    return { behavior: "deny", message: `${name} is not available` };
+                }
+
+                try {
+                    const verdict = await gateway.authorize(
+                        { name, effect_class: "egress" },
+                        input,
+                        context,
+                    );
+
+                    return verdict.allowed
+                        ? { behavior: "allow" }
+                        : { behavior: "deny", message: verdict.reason };
+                } catch (error) {
+                    if (turn.signal.aborted) return { behavior: "deny", message: "Cancelled" };
+
+                    logger.warn("Permission check for {tool} failed: {error}", {
+                        tool: name,
+                        error,
+                    });
+
+                    return { behavior: "deny", message: `The permission check for ${name} failed` };
+                }
+            };
             const model = models[turn.tier];
             const controller = new AbortController();
             const abort = () => controller.abort(turn.signal.reason);
@@ -74,14 +144,15 @@ export const agentSdkBrain = (
             turn.signal.addEventListener("abort", abort, { once: true });
 
             try {
-                response = run({
+                response = sdk.query({
                     prompt: turn.prompt,
                     options: {
                         abortController: controller,
                         includePartialMessages: true,
+                        mcpServers: { [serverName]: server },
                         tools,
-                        allowedTools: tools,
-                        permissionMode: "dontAsk",
+                        permissionMode: "default",
+                        canUseTool,
                         settingSources: [],
                         persistSession: false,
                         model,

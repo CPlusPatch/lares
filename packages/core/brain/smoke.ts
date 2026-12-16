@@ -4,6 +4,10 @@
  */
 import { getLogger } from "@logtape/logtape";
 import { setUpLogging } from "../log.ts";
+import { calculatorTool } from "../tools/calculator.ts";
+import { memoryAudit } from "../tools/audit.ts";
+import { toolGateway } from "../tools/gateway.ts";
+import { timeTool } from "../tools/time.ts";
 import { agentSdkBrain } from "./agent_sdk.ts";
 
 const logger = getLogger(["lares", "smoke"]);
@@ -11,12 +15,22 @@ const encoder = new TextEncoder();
 
 await setUpLogging({ level: "debug" });
 
-const brain = agentSdkBrain();
+const gateway = toolGateway({
+    sources: [[timeTool(), calculatorTool()]],
+    audit: memoryAudit(),
+    confirm: (request) => {
+        logger.info("Confirmation requested: {question}", { question: request.question });
+
+        return Promise.resolve(false);
+    },
+});
+const brain = agentSdkBrain({ gateway });
 
 logger.info("Turn 1: streaming a reply");
 
 for await (
     const delta of brain.stream({
+        turn_id: crypto.randomUUID(),
         prompt: "Say hello in one short sentence.",
         tier: "fast",
         signal: new AbortController().signal,
@@ -37,6 +51,7 @@ let rejected: unknown;
 try {
     for await (
         const _ of brain.stream({
+            turn_id: crypto.randomUUID(),
             prompt: "Count from 1 to 50, one number per line.",
             tier: "fast",
             signal: controller.signal,

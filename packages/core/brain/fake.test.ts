@@ -1,7 +1,8 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { fakeBrain } from "./fake.ts";
 
-const turn = (signal: AbortSignal) => ({ prompt: "p", tier: "fast", signal }) as const;
+const turn = (signal: AbortSignal) =>
+    ({ turn_id: "t", prompt: "p", tier: "fast", signal }) as const;
 
 Deno.test("the fake brain yields the deltas of its reply", async () => {
     const brain = fakeBrain((turn) => [turn.prompt, "b"], { delayMs: 1 });
