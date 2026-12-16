@@ -7,15 +7,9 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { getLogger } from "@logtape/logtape";
 import type { ToolGateway } from "../tools/gateway.ts";
-import type { Brain, BrainTier } from "./brain.ts";
+import { type Brain, type BrainTier, defaultModels } from "./brain.ts";
 
 const logger = getLogger(["lares", "brain"]);
-
-// The current Haiku for quick replies and the current Opus for hard ones, until config sets them.
-const defaultModels: Record<BrainTier, string> = {
-    fast: "claude-haiku-5-5",
-    deep: "claude-opus-5-5",
-};
 
 const tools = ["WebSearch", "WebFetch"];
 const serverName = "lares";

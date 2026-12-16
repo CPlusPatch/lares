@@ -1,0 +1,151 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://lares.invalid/schemas/config.json",
+    "title": "Lares config",
+    "type": "object",
+    "properties": {
+        "log": {
+            "default": {},
+            "type": "object",
+            "properties": {
+                "level": {
+                    "default": "info",
+                    "type": "string",
+                    "enum": [
+                        "debug",
+                        "info",
+                        "warning",
+                        "error"
+                    ]
+                },
+                "format": {
+                    "type": "string",
+                    "enum": [
+                        "pretty",
+                        "json"
+                    ]
+                }
+            },
+            "additionalProperties": false
+        },
+        "store": {
+            "default": {},
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "brain": {
+            "default": {},
+            "type": "object",
+            "properties": {
+                "default_tier": {
+                    "default": "fast",
+                    "type": "string",
+                    "enum": [
+                        "fast",
+                        "deep"
+                    ]
+                },
+                "models": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                        "fast": {
+                            "default": "claude-haiku-5-5",
+                            "type": "string"
+                        },
+                        "deep": {
+                            "default": "claude-opus-5-5",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "confirmations": {
+            "default": {},
+            "type": "object",
+            "properties": {
+                "timeout_s": {
+                    "default": 30,
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 86400
+                }
+            },
+            "additionalProperties": false
+        },
+        "policy": {
+            "default": {},
+            "type": "object",
+            "properties": {
+                "classes": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                        "read": {
+                            "type": "string",
+                            "enum": [
+                                "allow",
+                                "confirm",
+                                "deny"
+                            ]
+                        },
+                        "local_write": {
+                            "type": "string",
+                            "enum": [
+                                "allow",
+                                "confirm",
+                                "deny"
+                            ]
+                        },
+                        "external_write": {
+                            "type": "string",
+                            "enum": [
+                                "allow",
+                                "confirm",
+                                "deny"
+                            ]
+                        },
+                        "egress": {
+                            "type": "string",
+                            "enum": [
+                                "allow",
+                                "confirm",
+                                "deny"
+                            ]
+                        },
+                        "destructive": {
+                            "type": "string",
+                            "const": "deny"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "tools": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                        "type": "string"
+                    },
+                    "additionalProperties": {
+                        "type": "string",
+                        "enum": [
+                            "allow",
+                            "confirm",
+                            "deny"
+                        ]
+                    }
+                }
+            },
+            "additionalProperties": false
+        }
+    },
+    "additionalProperties": false
+}
