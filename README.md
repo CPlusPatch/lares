@@ -34,6 +34,9 @@ uv run ruff check && uv run pyright
 nix flake check         # everything CI runs
 ```
 
+`deno task test:live` runs the real Agent SDK brain on Haiku. It needs network and a Claude Code
+login. Set `LARES_LIVE_RUNS=5` to run each test five times and look for flaky ones.
+
 When `deno.lock` changes, set the hash in `nix/deps.nix` to a fake one, then replace it with the one
 `nix build .#deps` reports. With the old hash, Nix reuses the old output and the build passes.
 

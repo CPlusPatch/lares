@@ -19,7 +19,8 @@
         // -A: the paths (XDG dirs, config file), the Claude binary and the env are only known at run time.
         "lares": "deno run -A packages/core/main.ts",
         "schemas": "deno run --allow-write=packages/protocol/schemas packages/protocol/schemas.ts && deno run --allow-write=packages/core/schemas packages/core/config/schemas.ts",
-        "brain-smoke": "deno run -A packages/core/brain/smoke.ts"
+        // -A: the SDK spawns the Claude binary, which reads the login, the env and the network.
+        "test:live": "deno test -A packages/core/live/*.ts"
     },
     "fmt": {
         "indentWidth": 4,
