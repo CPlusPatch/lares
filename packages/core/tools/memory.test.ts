@@ -27,7 +27,7 @@ Deno.test("remember saves a note and asks first", async () => {
     const remember = tool("remember");
 
     assertEquals(
-        remember.question?.({ text: "milk", pinned: false }),
+        remember.question?.({ text: "milk", pinned: false }, "en"),
         'Should I remember "milk"?',
     );
     assertEquals(await remember.run({ text: "milk", pinned: false }, ctx), "Saved note #1.");
@@ -40,7 +40,7 @@ Deno.test("remember pinned asks differently and says it applies everywhere", asy
     const remember = tool("remember");
 
     assertEquals(
-        remember.question?.({ text: "Call me Sam", pinned: true }),
+        remember.question?.({ text: "Call me Sam", pinned: true }, "en"),
         'Should I always keep in mind "Call me Sam"?',
     );
     assertEquals(
@@ -85,7 +85,7 @@ Deno.test("the 21st pinned note is refused before the user is asked", async () =
         sources: [[tool("remember")]],
         audit: memoryAudit(),
         confirm: (request) => {
-            questions.push(request.question);
+            questions.push(request.question("en"));
             return Promise.resolve(true);
         },
     });
@@ -125,22 +125,22 @@ Deno.test("update_note asks about the change it makes", () => {
     notes.add("P", { pinned: true });
     const question = tool("update_note").question;
 
-    assertEquals(question?.({ id: 1, text: "B" }), 'Should I change that note to "B"?');
-    assertEquals(question?.({ id: 1, pinned: true }), 'Should I always keep in mind "A"?');
+    assertEquals(question?.({ id: 1, text: "B" }, "en"), 'Should I change that note to "B"?');
+    assertEquals(question?.({ id: 1, pinned: true }, "en"), 'Should I always keep in mind "A"?');
     assertEquals(
-        question?.({ id: 2, pinned: false }),
+        question?.({ id: 2, pinned: false }, "en"),
         'Should I stop keeping "P" in mind all the time?',
     );
     assertEquals(
-        question?.({ id: 1, text: "B", pinned: true }),
+        question?.({ id: 1, text: "B", pinned: true }, "en"),
         'Should I change that note to "B" and always keep it in mind?',
     );
     assertEquals(
-        question?.({ id: 2, text: "Q", pinned: false }),
+        question?.({ id: 2, text: "Q", pinned: false }, "en"),
         'Should I change that note to "Q" and stop keeping it in mind all the time?',
     );
     assertEquals(
-        question?.({ id: 2, text: "Q", pinned: true }),
+        question?.({ id: 2, text: "Q", pinned: true }, "en"),
         'Should I change that note to "Q"?',
     );
 });
@@ -233,8 +233,8 @@ Deno.test("forget asks with the note text and deletes it", async () => {
     notes.add("buy milk");
     const forget = tool("forget");
 
-    assertEquals(forget.question?.({ id: 1 }), 'Should I forget "buy milk"?');
-    assertEquals(forget.question?.({ id: 9 }), "Should I forget note #9?");
+    assertEquals(forget.question?.({ id: 1 }, "en"), 'Should I forget "buy milk"?');
+    assertEquals(forget.question?.({ id: 9 }, "en"), "Should I forget note #9?");
     assertEquals(await forget.run({ id: 1 }, ctx), "Forgot note #1.");
     assertEquals(notes.get(1), undefined);
     await assertRejects(() => forget.run({ id: 1 }, ctx), Error, "No note #1");
@@ -248,7 +248,7 @@ Deno.test("the gateway confirms remember but not recall", async () => {
         sources: [[tool("remember"), tool("recall")]],
         audit,
         confirm: (request) => {
-            questions.push(request.question);
+            questions.push(request.question("en"));
             return Promise.resolve(true);
         },
     });
@@ -272,4 +272,61 @@ Deno.test("an update that changes nothing is refused before anyone is asked", ()
     assertEquals(input.safeParse({ id: 1, pinned: true }).success, false);
     assertEquals(input.safeParse({ id: 1, text: "Tea, no milk" }).success, false);
     assertEquals(input.safeParse({ id: 1, text: "Coffee", pinned: true }).success, true);
+});
+
+Deno.test("confirmation questions come in French", () => {
+    const { notes, tool } = setup();
+    notes.add("A");
+    notes.add("P", { pinned: true });
+    const remember = tool("remember").question;
+    const update = tool("update_note").question;
+    const forget = tool("forget").question;
+
+    assertEquals(
+        remember?.({ text: "le code", pinned: false }, "fr"),
+        "Dois-je retenir «\u00a0le code\u00a0»\u00a0?",
+    );
+    assertEquals(
+        remember?.({ text: "Appelle-moi Sam", pinned: true }, "fr"),
+        "Dois-je toujours garder à l'esprit «\u00a0Appelle-moi Sam\u00a0»\u00a0?",
+    );
+    assertEquals(
+        update?.({ id: 1, text: "B" }, "fr"),
+        "Dois-je changer cette note en «\u00a0B\u00a0»\u00a0?",
+    );
+    assertEquals(
+        update?.({ id: 1, pinned: true }, "fr"),
+        "Dois-je toujours garder à l'esprit «\u00a0A\u00a0»\u00a0?",
+    );
+    assertEquals(
+        update?.({ id: 2, pinned: false }, "fr"),
+        "Dois-je cesser de garder «\u00a0P\u00a0» constamment à l'esprit\u00a0?",
+    );
+    assertEquals(
+        update?.({ id: 1, text: "B", pinned: true }, "fr"),
+        "Dois-je changer cette note en «\u00a0B\u00a0» et toujours la garder à l'esprit\u00a0?",
+    );
+    assertEquals(
+        update?.({ id: 2, text: "Q", pinned: false }, "fr"),
+        "Dois-je changer cette note en «\u00a0Q\u00a0» et cesser de la garder constamment " +
+            "à l'esprit\u00a0?",
+    );
+    assertEquals(update?.({ id: 9, text: "Q" }, "fr"), "Dois-je changer la note n° 9\u00a0?");
+    assertEquals(forget?.({ id: 1 }, "fr"), "Dois-je oublier «\u00a0A\u00a0»\u00a0?");
+    assertEquals(forget?.({ id: 9 }, "fr"), "Dois-je oublier la note n° 9\u00a0?");
+});
+
+Deno.test("a language without questions gets them in English", () => {
+    const { notes, tool } = setup();
+    notes.add("A");
+
+    assertEquals(
+        tool("remember").question?.({ text: "milk", pinned: false }, "de"),
+        'Should I remember "milk"?',
+    );
+    assertEquals(
+        tool("update_note").question?.({ id: 1, text: "B" }, "de"),
+        'Should I change that note to "B"?',
+    );
+    assertEquals(tool("forget").question?.({ id: 1 }, "de"), 'Should I forget "A"?');
 });

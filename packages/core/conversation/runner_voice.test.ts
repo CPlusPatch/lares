@@ -9,6 +9,9 @@ import type { Transcribe } from "./utterance.ts";
 
 const unheard = "I can't hear you right now. Please try again.";
 
+const unlockQuestion = (language: string): string =>
+    language === "fr" ? "Déverrouiller\u00a0?" : "Unlock?";
+
 const state = (turn_id: string, name: TurnStateName): CoreMessage => ({
     type: "turn_state",
     turn_id,
@@ -75,11 +78,13 @@ const setUp = (options: {
     brain?: (confirm: Confirm) => Brain;
     ids?: string[];
     speaks?: boolean;
+    defaultLanguage?: string;
 }) => {
     const sent: CoreMessage[] = [];
     const spoken: string[] = [];
     const languages: (string | undefined)[] = [];
     const ids = options.ids ?? ["t1", "t2"];
+    const defaultLanguage = options.defaultLanguage ?? "en";
     const runner = conversationRunner({
         send: (message) => sent.push(message),
         brain: options.brain ?? (() => fakeBrain((turn) => [`heard ${turn.prompt}`])),
@@ -88,6 +93,7 @@ const setUp = (options: {
                 turnVoice({
                     turn_id,
                     signal,
+                    defaultLanguage,
                     send: (message) => sent.push(message),
                     sendAudio: () => {},
                     synthesize: async function* (text, _signal, language) {
@@ -110,6 +116,7 @@ const setUp = (options: {
         tier: "fast",
         transcribe: options.transcribe,
         confirmationTimeoutMs: 60_000,
+        defaultLanguage,
         newId: () => ids.shift() ?? fail("out of ids"),
     });
 
@@ -335,7 +342,7 @@ Deno.test("60 seconds of audio end the utterance without utterance_end", async (
 const asking = (confirm: Confirm): Brain => ({
     stream: async function* (turn) {
         const approved = await confirm(
-            { turn_id: turn.turn_id, tool: "unlock", question: "Unlock?", input: {} },
+            { turn_id: turn.turn_id, tool: "unlock", question: unlockQuestion, input: {} },
             turn.signal,
         );
 
@@ -403,7 +410,12 @@ Deno.test("a late yes to an answered confirmation doesn't approve the next one",
     const askingTwice = (confirm: Confirm): Brain => ({
         stream: async function* (turn) {
             for (const tool of ["unlock", "delete"]) {
-                const request = { turn_id: turn.turn_id, tool, question: `${tool}?`, input: {} };
+                const request = {
+                    turn_id: turn.turn_id,
+                    tool,
+                    question: () => `${tool}?`,
+                    input: {},
+                };
 
                 answers.push(await confirm(request, turn.signal));
             }
@@ -516,4 +528,100 @@ Deno.test("a spoken answer to a confirmation doesn't change the speech language"
 
     assert(languages.length > 0);
     assertEquals(languages.filter((language) => language !== undefined), []);
+});
+
+/** Wakes the session and has `transcribe` hear `text` in `language`. */
+const hear = async (
+    runner: ReturnType<typeof setUp>["runner"],
+    call: () => Call | undefined,
+    text: string,
+    language?: string,
+): Promise<void> => {
+    runner.wake();
+    await until(() => call() !== undefined);
+    runner.audio(frame(1, 2));
+    runner.endUtterance();
+    await until(() => call()?.audioEnded === true);
+    call()?.resolve(text, language);
+};
+
+Deno.test("a French transcript gets the confirmation question in French", async () => {
+    const { calls, transcribe } = fakeTranscribe();
+    const { runner, sent, spoken } = setUp({ transcribe, brain: asking, speaks: true });
+
+    await hear(runner, () => calls[0], "Déverrouille la porte.", "fr");
+    await until(() => sent.some((m) => m.type === "confirmation_request"));
+
+    const request = sent.find((m) => m.type === "confirmation_request");
+
+    assertEquals(
+        request?.type === "confirmation_request" && request.question,
+        "Déverrouiller\u00a0?",
+    );
+    await until(() => spoken.length === 1);
+    assertEquals(spoken, ["\nDéverrouiller\u00a0?"]);
+});
+
+Deno.test("a French transcript gets the brain failure in French", async () => {
+    const { calls, transcribe } = fakeTranscribe();
+    const { runner, sent, spoken } = setUp({
+        transcribe,
+        brain: () => ({
+            // deno-lint-ignore require-yield
+            stream: async function* () {
+                throw new Error("secret");
+            },
+        }),
+        speaks: true,
+    });
+
+    await hear(runner, () => calls[0], "Quelle heure est-il ?", "fr");
+    await until(() => finalState(sent, "t1") === "failed");
+
+    const error = sent.find((m) => m.type === "error");
+
+    assertEquals(
+        error?.type === "error" && error.message,
+        "Je n'ai pas pu répondre. Veuillez réessayer.",
+    );
+    assertEquals(spoken, ["\nJe n'ai pas pu répondre. Veuillez réessayer."]);
+});
+
+Deno.test("a failed transcription is reported in the default language", async () => {
+    const { calls, transcribe } = fakeTranscribe();
+    const { runner, sent, spoken } = setUp({
+        transcribe,
+        speaks: true,
+        defaultLanguage: "fr",
+    });
+
+    runner.wake();
+    await until(() => calls.length === 1);
+    calls[0].reject(new Error("boom"));
+    await until(() => spoken.length === 1);
+
+    const error = sent.find((m) => m.type === "error");
+    const french = "Je ne vous entends pas pour le moment. Veuillez réessayer.";
+
+    assertEquals(spoken, [french]);
+    assertEquals(error?.type === "error" && error.message, french);
+});
+
+Deno.test("a failed confirmation answer is reported in the turn's language", async () => {
+    const { calls, transcribe } = fakeTranscribe();
+    const { runner, sent, spoken } = setUp({
+        transcribe,
+        brain: asking,
+        speaks: true,
+        ids: ["t1", "c1", "t2", "t3"],
+    });
+
+    await hear(runner, () => calls[0], "Déverrouille la porte.", "fr");
+    await until(() => sent.some((m) => m.type === "confirmation_request"));
+    runner.wake();
+    await until(() => calls.length === 2);
+    calls[1].reject(new Error("boom"));
+    await until(() => spoken.length === 2);
+
+    assertEquals(spoken[1], "Je ne vous entends pas pour le moment. Veuillez réessayer.");
 });

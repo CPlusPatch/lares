@@ -1,5 +1,6 @@
 import { getLogger } from "@logtape/logtape";
 import { upstreamAudio } from "@lares/protocol";
+import { inLanguage } from "../language.ts";
 import { type PushQueue, pushQueue } from "../speech/queue.ts";
 import type { Transcript } from "../speech/stt.ts";
 import type { Voice } from "../speech/voice.ts";
@@ -55,6 +56,10 @@ export const utterances = (options: {
     dispatch: (event: ConversationEvent) => void;
     /** The voice of a turn, to speak a failure. */
     voice: (turn_id: string) => Voice | undefined;
+    /** The language of a turn. */
+    language: (turn_id: string) => string;
+    /** Sets the language of a turn to the one the speech-to-text service heard. */
+    setLanguage: (turn_id: string, language: string) => void;
 }): Utterances => {
     let current: Utterance | undefined;
 
@@ -77,7 +82,7 @@ export const utterances = (options: {
 
         // "Oui" answering a confirmation doesn't change the turn's language.
         if (heard.language !== undefined && confirmation_id === undefined) {
-            options.voice(turn_id)?.speakIn(heard.language);
+            options.setLanguage(turn_id, heard.language);
         }
 
         options.dispatch({ type: "transcript", turn_id, text, confirmation_id });
@@ -85,7 +90,10 @@ export const utterances = (options: {
 
     const fail = async (utterance: Utterance, error: unknown): Promise<void> => {
         const { turn_id, confirmation_id } = utterance;
-        const message = "I can't hear you right now. Please try again.";
+        const message = inLanguage({
+            en: "I can't hear you right now. Please try again.",
+            fr: "Je ne vous entends pas pour le moment. Veuillez réessayer.",
+        }, options.language(turn_id));
         const voice = options.voice(turn_id);
 
         logger.error("Transcription for turn {turn_id} failed: {error}", { turn_id, error });

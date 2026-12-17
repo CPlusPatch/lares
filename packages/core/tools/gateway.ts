@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getLogger } from "@logtape/logtape";
 import { type EffectClass, toolManifest, type Verdict } from "@lares/protocol";
+import { inLanguage } from "../language.ts";
 import type { AuditEntry, AuditLog, AuditOutcome } from "./audit.ts";
 import { defaultPolicy, type Policy, verdictFor } from "./policy.ts";
 import type { Tool } from "./tool.ts";
@@ -10,11 +11,19 @@ const logger = getLogger(["lares", "tools"]);
 /** Who is calling and when to stop. Aborting `signal` ends the turn. */
 export type CallContext = { turn_id: string; signal: AbortSignal };
 
-/** A question for the user about a tool call. */
-export type ConfirmRequest = { turn_id: string; tool: string; question: string; input: unknown };
+/** A question for the user about a tool call. `question` words it in the turn's language. */
+export type ConfirmRequest = {
+    turn_id: string;
+    tool: string;
+    question: (language: string) => string;
+    input: unknown;
+};
 
 /** Asks the user and resolves with their answer. */
 export type Confirm = (request: ConfirmRequest, signal: AbortSignal) => Promise<boolean>;
+
+const fallbackQuestion = (tool: string, language: string): string =>
+    inLanguage({ en: `Should I use ${tool}?`, fr: `Dois-je utiliser ${tool}\u00a0?` }, language);
 
 /** What a call gave back to the brain. */
 export type ToolResult = { ok: true; text: string } | { ok: false; error: string };
@@ -70,7 +79,7 @@ export const toolGateway = (options: {
         tool: { name: string; effect_class: EffectClass },
         input: unknown,
         context: CallContext,
-        question: string,
+        question: ConfirmRequest["question"],
     ): Promise<Decision> => {
         const verdict: Verdict = verdictFor(policy, tool.name, tool.effect_class);
         const entry: AuditEntry = {
@@ -165,7 +174,8 @@ export const toolGateway = (options: {
             const parsed = tool.input.safeParse(input);
             if (!parsed.success) return { ok: false, error: z.prettifyError(parsed.error) };
 
-            const question = tool.question?.(parsed.data) ?? `Should I use ${name}?`;
+            const question = (language: string) =>
+                tool.question?.(parsed.data, language) ?? fallbackQuestion(name, language);
             const decision = await decide(tool, parsed.data, context, question);
             if (!decision.allowed) {
                 record(decision.entry);
@@ -182,7 +192,12 @@ export const toolGateway = (options: {
         authorize: async (tool, input, context) => {
             context.signal.throwIfAborted();
 
-            const decision = await decide(tool, input, context, `Should I use ${tool.name}?`);
+            const decision = await decide(
+                tool,
+                input,
+                context,
+                (language) => fallbackQuestion(tool.name, language),
+            );
             record(decision.entry);
 
             return decision.allowed

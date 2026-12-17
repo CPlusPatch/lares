@@ -17,7 +17,7 @@ const scripted = (
 ): () => Brain =>
 () => ({ stream: (turn) => script(() => turn.onSlowTool?.()) });
 
-const setUp = (brain: () => Brain, speaks = true) => {
+const setUp = (brain: () => Brain, speaks = true, defaultLanguage = "en") => {
     const sent: CoreMessage[] = [];
     const spoken: string[] = [];
     const runner = conversationRunner({
@@ -28,6 +28,7 @@ const setUp = (brain: () => Brain, speaks = true) => {
                 turnVoice({
                     turn_id,
                     signal,
+                    defaultLanguage,
                     send: (message) => sent.push(message),
                     sendAudio: () => {},
                     synthesize: async function* (text) {
@@ -48,6 +49,7 @@ const setUp = (brain: () => Brain, speaks = true) => {
         tier: "fast",
         transcribe: () => new Promise(() => {}),
         confirmationTimeoutMs: 60_000,
+        defaultLanguage,
         newId: () => "t1",
     });
 
@@ -120,4 +122,30 @@ Deno.test("without a voice a slow tool sends nothing extra", async () => {
         "reply_delta",
         "turn_state",
     ]);
+});
+
+Deno.test("the line before a slow tool comes in the default language", async () => {
+    const { runner, sent, spoken } = setUp(
+        scripted(async function* (slow) {
+            slow();
+            yield "La réponse.";
+        }),
+        true,
+        "fr",
+    );
+
+    runner.text("q");
+    await until(() => done(sent));
+
+    assertEquals(spoken.length, 2);
+    assert(
+        [
+            "Un instant.",
+            "Je regarde cela.",
+            "Permettez-moi de vérifier.",
+            "Je vais me renseigner.",
+            "Voyons voir.",
+        ].includes(spoken[0]),
+        spoken[0],
+    );
 });

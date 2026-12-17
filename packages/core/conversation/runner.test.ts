@@ -28,6 +28,9 @@ const request = (confirmation_id: string, timeoutMs: number): CoreMessage => ({
     expires_at: new Date(now.getTime() + timeoutMs).toISOString(),
 });
 
+const unlockQuestion = (language: string): string =>
+    language === "fr" ? "Déverrouiller\u00a0?" : "Unlock?";
+
 type Synthesize = Parameters<typeof turnVoice>[0]["synthesize"];
 
 const decoder = new TextDecoder();
@@ -54,12 +57,18 @@ const speech = (gates: (Promise<void> | undefined)[] = []) => {
 
 const setUp = (
     brain: (confirm: Confirm, endConversation: (turn_id: string) => void) => Brain,
-    options: { timeoutMs?: number; ids?: string[]; synthesize?: Synthesize } = {},
+    options: {
+        timeoutMs?: number;
+        ids?: string[];
+        synthesize?: Synthesize;
+        defaultLanguage?: string;
+    } = {},
 ) => {
     const sent: CoreMessage[] = [];
     const frames: string[] = [];
     const { synthesize } = options;
     const ids = options.ids ?? ["t1", "c1"];
+    const defaultLanguage = options.defaultLanguage ?? "en";
     const runner = conversationRunner({
         send: (message) => sent.push(message),
         brain,
@@ -67,6 +76,7 @@ const setUp = (
             turnVoice({
                 turn_id,
                 signal,
+                defaultLanguage,
                 synthesize,
                 send: (message) => sent.push(message),
                 sendAudio: (audio) => frames.push(decoder.decode(audio)),
@@ -74,6 +84,7 @@ const setUp = (
         tier: "fast",
         transcribe: () => Promise.reject(new Error("No speech-to-text in this test.")),
         confirmationTimeoutMs: options.timeoutMs ?? 60_000,
+        defaultLanguage,
         newId: () => ids.shift() ?? fail("out of ids"),
         now: () => now,
     });
@@ -93,7 +104,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 const asking = (confirm: Confirm): Brain => ({
     stream: async function* (turn) {
         const approved = await confirm(
-            { turn_id: turn.turn_id, tool: "unlock", question: "Unlock?", input: {} },
+            { turn_id: turn.turn_id, tool: "unlock", question: unlockQuestion, input: {} },
             turn.signal,
         );
 
@@ -290,7 +301,7 @@ Deno.test("closing during a confirmation rejects it, stops the timer and sends n
         stream: async function* (turn) {
             try {
                 await confirm(
-                    { turn_id: turn.turn_id, tool: "unlock", question: "Unlock?", input: {} },
+                    { turn_id: turn.turn_id, tool: "unlock", question: unlockQuestion, input: {} },
                     turn.signal,
                 );
             } catch (error) {
@@ -320,7 +331,7 @@ Deno.test("cancelling during a confirmation rejects it and the timer never fires
         stream: async function* (turn) {
             try {
                 await confirm(
-                    { turn_id: turn.turn_id, tool: "unlock", question: "Unlock?", input: {} },
+                    { turn_id: turn.turn_id, tool: "unlock", question: unlockQuestion, input: {} },
                     turn.signal,
                 );
             } catch (error) {
@@ -350,7 +361,7 @@ Deno.test("a brain that confirms before its first await still sends the request 
     const { runner, sent } = setUp((confirm) => ({
         stream: async function* (turn) {
             const approved = await confirm(
-                { turn_id: turn.turn_id, tool: "unlock", question: "Unlock?", input: {} },
+                { turn_id: turn.turn_id, tool: "unlock", question: unlockQuestion, input: {} },
                 turn.signal,
             );
 
@@ -380,6 +391,7 @@ Deno.test("a send that throws is logged and the turn still runs", async () => {
         tier: "fast",
         transcribe: () => Promise.reject(new Error("No speech-to-text in this test.")),
         confirmationTimeoutMs: 60_000,
+        defaultLanguage: "en",
         newId: () => "t1",
         now: () => now,
     });
@@ -409,7 +421,7 @@ Deno.test("a confirmation left pending when the brain finishes is rejected", asy
     const { runner, sent } = setUp((confirm) => ({
         stream: async function* (turn) {
             confirm(
-                { turn_id: turn.turn_id, tool: "unlock", question: "Unlock?", input: {} },
+                { turn_id: turn.turn_id, tool: "unlock", question: unlockQuestion, input: {} },
                 turn.signal,
             ).catch((error) => rejection = error);
 
@@ -502,7 +514,7 @@ Deno.test("a question is spoken after a newline and ends its stream", async () =
             yield "Let me check. ";
 
             const approved = await confirm(
-                { turn_id: turn.turn_id, tool: "unlock", question: "Unlock?", input: {} },
+                { turn_id: turn.turn_id, tool: "unlock", question: unlockQuestion, input: {} },
                 turn.signal,
             );
 
@@ -610,4 +622,63 @@ Deno.test("closing the session while speaking sends nothing more", async () => {
     await sleep(20);
 
     assertEquals(sent.map((m) => m.type), ["turn_state", "turn_state", "reply_delta"]);
+});
+
+const questionIn = (sent: CoreMessage[]): string | undefined => {
+    const message = sent.find((m) => m.type === "confirmation_request");
+
+    return message?.type === "confirmation_request" ? message.question : undefined;
+};
+
+const errorIn = (sent: CoreMessage[]): string | undefined => {
+    const message = sent.find((m) => m.type === "error");
+
+    return message?.type === "error" ? message.message : undefined;
+};
+
+const failing = (): Brain => ({
+    // deno-lint-ignore require-yield
+    stream: async function* () {
+        throw new Error("secret");
+    },
+});
+
+Deno.test("a typed turn's confirmation question comes in the default language", async () => {
+    const { runner, sent } = setUp(asking, { defaultLanguage: "fr" });
+
+    runner.text("unlock");
+    await until(() => questionIn(sent) !== undefined);
+
+    assertEquals(questionIn(sent), "Déverrouiller\u00a0?");
+});
+
+Deno.test("a language without lines gets the English ones", async () => {
+    const { runner, sent } = setUp(asking, { defaultLanguage: "de" });
+
+    runner.text("unlock");
+    await until(() => questionIn(sent) !== undefined);
+
+    assertEquals(questionIn(sent), "Unlock?");
+});
+
+Deno.test("a failed typed turn says so in the default language, or in English", async () => {
+    const french = setUp(failing, { defaultLanguage: "fr" });
+    const english = setUp(failing);
+
+    french.runner.text("hi");
+    english.runner.text("hi");
+    await until(() => errorIn(french.sent) !== undefined && errorIn(english.sent) !== undefined);
+
+    assertEquals(errorIn(french.sent), "Je n'ai pas pu répondre. Veuillez réessayer.");
+    assertEquals(errorIn(english.sent), "I couldn't answer that. Please try again.");
+});
+
+Deno.test("a failed spoken line comes in the default language", async () => {
+    const { synthesize, texts } = speech();
+    const { runner, sent } = setUp(failing, { synthesize, defaultLanguage: "fr" });
+
+    runner.text("hi");
+    await until(() => finalState(sent, "t1") === "failed");
+
+    assertEquals(texts, ["\nJe n'ai pas pu répondre. Veuillez réessayer."]);
 });

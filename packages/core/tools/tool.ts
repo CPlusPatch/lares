@@ -2,7 +2,7 @@ import type { z } from "zod";
 import type { ToolManifest } from "@lares/protocol";
 
 /**
- * A tool the brain can call. `question` is the spoken confirmation question. After a `final` tool
+ * A tool the brain can call. `question` is the spoken confirmation question, in the turn's `language`. After a `final` tool
  * the turn ends, unless nothing has been said in it yet.
  */
 export type Tool<Input extends z.ZodObject = z.ZodObject> = ToolManifest & {
@@ -11,7 +11,7 @@ export type Tool<Input extends z.ZodObject = z.ZodObject> = ToolManifest & {
         input: z.infer<Input>,
         context: { signal: AbortSignal; turn_id: string },
     ) => Promise<string>;
-    question?: (input: z.infer<Input>) => string;
+    question?: (input: z.infer<Input>, language: string) => string;
     final?: boolean;
 };
 

@@ -69,6 +69,7 @@ export const createCore = (
         store: conversationStore(db, { idleMs: config.conversation.idle_timeout_min * 60_000 }),
         scope: config.conversation.scope,
     });
+    const [defaultLanguage] = config.assistant.languages;
     const sessions = new Set<ConversationSession>();
 
     const makeBrain = (gateway: ToolGateway, device: string, speaks: boolean): Brain => {
@@ -132,7 +133,14 @@ export const createCore = (
                 send,
                 voice: tts && sendAudio
                     ? ({ turn_id, signal }) =>
-                        turnVoice({ turn_id, signal, send, sendAudio, synthesize: speak(tts) })
+                        turnVoice({
+                            turn_id,
+                            signal,
+                            defaultLanguage,
+                            send,
+                            sendAudio,
+                            synthesize: speak(tts),
+                        })
                     : undefined,
                 brain: (confirm, endConversation) =>
                     makeBrain(
@@ -149,6 +157,7 @@ export const createCore = (
                 tier: config.brain.default_tier,
                 transcribe: hear,
                 confirmationTimeoutMs: config.confirmations.timeout_s * 1000,
+                defaultLanguage,
             });
             const session: ConversationSession = {
                 ...runner,

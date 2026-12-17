@@ -49,6 +49,7 @@ const setUp = (synthesize: Synthesize) => {
     const voice = turnVoice({
         turn_id: "t1",
         signal: controller.signal,
+        defaultLanguage: "en",
         synthesize,
         send: (message) =>
             events.push(
@@ -173,6 +174,7 @@ Deno.test("the error message is a plain sentence, not the raw error", async () =
     const voice = turnVoice({
         turn_id: "t1",
         signal: new AbortController().signal,
+        defaultLanguage: "en",
         synthesize: failing("connection refused: secret"),
         send: (message) => {
             if (message.type === "error") messages.push(message.message);
@@ -348,4 +350,33 @@ Deno.test("a language set after a stream opened doesn't change that stream", asy
     await voice.finish();
 
     assertEquals(languages, ["fr"]);
+});
+
+Deno.test("the speech error comes in the voice's language, else the default, else English", async () => {
+    const messageFor = async (defaultLanguage: string, language?: string): Promise<string> => {
+        const messages: string[] = [];
+        const voice = turnVoice({
+            turn_id: "t1",
+            signal: new AbortController().signal,
+            defaultLanguage,
+            synthesize: failing("down"),
+            send: (message) => {
+                if (message.type === "error") messages.push(message.message);
+            },
+            sendAudio: () => {},
+        });
+
+        if (language) voice.speakIn(language);
+        voice.say("Hello");
+        await voice.finish();
+
+        return messages[0];
+    };
+    const french = "La voix est indisponible pour le moment, la réponse sera donc écrite.";
+    const english = "Speech is unavailable right now, so the reply is text only.";
+
+    assertEquals(await messageFor("fr"), french);
+    assertEquals(await messageFor("en", "fr"), french);
+    assertEquals(await messageFor("fr", "en"), english);
+    assertEquals(await messageFor("de"), english);
 });

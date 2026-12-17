@@ -132,21 +132,24 @@ Deno.test("deny never confirms or runs", async () => {
 });
 
 Deno.test("confirm gets the tool's question, or the default", async () => {
-    const asked = fakeTool({ question: (input) => `Write ${(input as { value: string }).value}?` });
+    const asked = fakeTool({
+        question: (input, language) =>
+            `Write ${(input as { value: string }).value} in ${language}?`,
+    });
     const first = setup([asked.tool]);
     await first.gateway.call("fake", { value: "a" }, context());
 
-    assertEquals(first.requests[0], {
-        turn_id: "t1",
-        tool: "fake",
-        question: "Write a?",
-        input: { value: "a" },
-    });
+    const { question, ...request } = first.requests[0];
+
+    assertEquals(request, { turn_id: "t1", tool: "fake", input: { value: "a" } });
+    assertEquals(question("fr"), "Write a in fr?");
 
     const plain = setup([fakeTool().tool]);
     await plain.gateway.call("fake", { value: "a" }, context());
 
-    assertEquals(plain.requests[0].question, "Should I use fake?");
+    assertEquals(plain.requests[0].question("en"), "Should I use fake?");
+    assertEquals(plain.requests[0].question("fr"), "Dois-je utiliser fake\u00a0?");
+    assertEquals(plain.requests[0].question("de"), "Should I use fake?");
 });
 
 Deno.test("invalid input is an error result and is not run or audited", async () => {
@@ -308,6 +311,16 @@ Deno.test("authorize allows, denies and declines with audit outcomes", async () 
     assertEquals(declinedResult, { allowed: false, reason: "The user declined" });
     assertEquals(declined.audit.entries()[0].outcome, "declined");
     assert(declined.audit.entries()[0].approved === false);
+});
+
+Deno.test("authorize asks with the tool name, in the turn's language", async () => {
+    const { gateway, requests } = setup([]);
+
+    await gateway.authorize({ name: "Bash", effect_class: "local_write" }, {}, context());
+
+    assertEquals(requests[0].question("en"), "Should I use Bash?");
+    assertEquals(requests[0].question("fr"), "Dois-je utiliser Bash\u00a0?");
+    assertEquals(requests[0].question("de"), "Should I use Bash?");
 });
 
 Deno.test("authorize does not audit read tools", async () => {

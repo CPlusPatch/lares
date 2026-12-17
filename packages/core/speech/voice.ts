@@ -1,12 +1,16 @@
 import { getLogger } from "@logtape/logtape";
 import { type CoreMessage, downstreamAudio } from "@lares/protocol";
 import type { AudioChunk } from "./audio.ts";
+import { inLanguage } from "../language.ts";
 import { type PushQueue, pushQueue } from "./queue.ts";
 
 const logger = getLogger(["lares", "speech"]);
 
 /** What the user is told when speech fails. */
-const unavailable = "Speech is unavailable right now, so the reply is text only.";
+const unavailable = {
+    en: "Speech is unavailable right now, so the reply is text only.",
+    fr: "La voix est indisponible pour le moment, la réponse sera donc écrite.",
+};
 
 /** Speaks one turn's reply. */
 export type Voice = {
@@ -23,10 +27,12 @@ export type Voice = {
 /**
  * One turn's voice: each stream is one `synthesize` call, run one at a time. A failure sends one
  * `speech_unavailable` error and ends speech for the turn. Nothing is sent once `signal` aborts.
+ * The error is worded in the language of `speakIn`, else in `defaultLanguage`.
  */
 export const turnVoice = (options: {
     turn_id: string;
     signal: AbortSignal;
+    defaultLanguage: string;
     synthesize: (
         text: AsyncIterable<string>,
         signal: AbortSignal,
@@ -57,7 +63,12 @@ export const turnVoice = (options: {
 
         try {
             if (started) send({ type: "audio_stop", turn_id });
-            send({ type: "error", code: "speech_unavailable", message: unavailable, turn_id });
+            send({
+                type: "error",
+                code: "speech_unavailable",
+                message: inLanguage(unavailable, language ?? options.defaultLanguage),
+                turn_id,
+            });
         } catch (sendError) {
             logger.error("Reporting the speech failure of turn {turn_id} failed: {error}", {
                 turn_id,

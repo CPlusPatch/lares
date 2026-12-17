@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inLanguage } from "../language.ts";
 import type { Note, NoteStore } from "../store/notes.ts";
 import { defineTool, type Tool } from "./tool.ts";
 
@@ -44,26 +45,55 @@ const updateProblem = (
     return pinned ? pinnedProblem(notes, text, note.pinned) : undefined;
 };
 
+// French sets a no-break space inside « » and before `?`.
+const guillemets = (text: string): string => `«\u00a0${text}\u00a0»`;
+
 const updateQuestion = (
     note: Note | undefined,
     input: { id: number; text?: string; pinned?: boolean },
+    language: string,
 ): string => {
-    if (!note) return `Should I change note #${input.id}?`;
+    if (!note) {
+        return inLanguage({
+            en: `Should I change note #${input.id}?`,
+            fr: `Dois-je changer la note n° ${input.id}\u00a0?`,
+        }, language);
+    }
 
     const retext = input.text !== undefined && input.text !== note.text;
     const pin = input.pinned !== undefined && input.pinned !== note.pinned;
     if (retext && pin) {
-        return `Should I change that note to "${input.text}" and ${
-            input.pinned ? "always keep it in mind" : "stop keeping it in mind all the time"
-        }?`;
+        return inLanguage({
+            en: `Should I change that note to "${input.text}" and ${
+                input.pinned ? "always keep it in mind" : "stop keeping it in mind all the time"
+            }?`,
+            fr: `Dois-je changer cette note en ${guillemets(input.text ?? "")} et ${
+                input.pinned
+                    ? "toujours la garder à l'esprit"
+                    : "cesser de la garder constamment à l'esprit"
+            }\u00a0?`,
+        }, language);
     }
     if (pin) {
         return input.pinned
-            ? `Should I always keep in mind "${note.text}"?`
-            : `Should I stop keeping "${note.text}" in mind all the time?`;
+            ? inLanguage({
+                en: `Should I always keep in mind "${note.text}"?`,
+                fr: `Dois-je toujours garder à l'esprit ${guillemets(note.text)}\u00a0?`,
+            }, language)
+            : inLanguage({
+                en: `Should I stop keeping "${note.text}" in mind all the time?`,
+                fr: `Dois-je cesser de garder ${
+                    guillemets(note.text)
+                } constamment à l'esprit\u00a0?`,
+            }, language);
     }
 
-    return `Should I change that note to "${input.text ?? note.text}"?`;
+    const text = input.text ?? note.text;
+
+    return inLanguage({
+        en: `Should I change that note to "${text}"?`,
+        fr: `Dois-je changer cette note en ${guillemets(text)}\u00a0?`,
+    }, language);
 };
 
 /** Tools to save, change, search and delete the user's notes. */
@@ -90,10 +120,16 @@ export const memoryTools = (notes: NoteStore): Tool[] => [
             const problem = rememberProblem(notes, input);
             if (problem) context.addIssue({ code: "custom", message: problem });
         }),
-        question: (input) =>
+        question: (input, language) =>
             input.pinned
-                ? `Should I always keep in mind "${input.text}"?`
-                : `Should I remember "${input.text}"?`,
+                ? inLanguage({
+                    en: `Should I always keep in mind "${input.text}"?`,
+                    fr: `Dois-je toujours garder à l'esprit ${guillemets(input.text)}\u00a0?`,
+                }, language)
+                : inLanguage({
+                    en: `Should I remember "${input.text}"?`,
+                    fr: `Dois-je retenir ${guillemets(input.text)}\u00a0?`,
+                }, language),
         run: (input) => {
             const problem = rememberProblem(notes, input);
             if (problem) return Promise.reject(new Error(problem));
@@ -126,7 +162,7 @@ export const memoryTools = (notes: NoteStore): Tool[] => [
             const problem = updateProblem(notes, input);
             if (problem) context.addIssue({ code: "custom", message: problem });
         }),
-        question: (input) => updateQuestion(notes.get(input.id), input),
+        question: (input, language) => updateQuestion(notes.get(input.id), input, language),
         run: (input) => {
             const problem = updateProblem(notes, input);
             if (problem) return Promise.reject(new Error(problem));
@@ -173,10 +209,18 @@ export const memoryTools = (notes: NoteStore): Tool[] => [
                 "The note number, as shown by recall or in the pinned notes.",
             ),
         }),
-        question: (input) => {
+        question: (input, language) => {
             const note = notes.get(input.id);
 
-            return note ? `Should I forget "${note.text}"?` : `Should I forget note #${input.id}?`;
+            return note
+                ? inLanguage({
+                    en: `Should I forget "${note.text}"?`,
+                    fr: `Dois-je oublier ${guillemets(note.text)}\u00a0?`,
+                }, language)
+                : inLanguage({
+                    en: `Should I forget note #${input.id}?`,
+                    fr: `Dois-je oublier la note n° ${input.id}\u00a0?`,
+                }, language);
         },
         run: (input) => {
             if (!notes.remove(input.id)) return Promise.reject(new Error(`No note #${input.id}`));

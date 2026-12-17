@@ -2,6 +2,7 @@ import { getLogger } from "@logtape/logtape";
 import type { CoreMessage } from "@lares/protocol";
 import type { Brain, BrainTier } from "../brain/brain.ts";
 import type { Voice } from "../speech/voice.ts";
+import { inLanguage } from "../language.ts";
 import type { Confirm } from "../tools/gateway.ts";
 import { acknowledgements } from "./acknowledgement.ts";
 import { type ConversationEvent, type Effect, idle, reduce } from "./reducer.ts";
@@ -34,7 +35,8 @@ export type ConversationSession = {
  * Runs a conversation: feeds events to the reducer and carries out its effects. `brain` gets the
  * `Confirm` that asks this conversation's user, and an `endConversation` that marks a turn so its
  * `done` tells the endpoint not to listen for a follow-up. `voice` makes the voice that speaks a
- * turn's reply. `transcribe` turns an utterance into text.
+ * turn's reply. `transcribe` turns an utterance into text. The fixed lines of a turn come in the
+ * language the speech-to-text service detected for it, else in `defaultLanguage`.
  */
 export const conversationRunner = (options: {
     send: (message: CoreMessage) => void;
@@ -42,13 +44,20 @@ export const conversationRunner = (options: {
     tier: BrainTier;
     transcribe: Transcribe;
     confirmationTimeoutMs: number;
+    /** The language of a turn that has no detected one. */
+    defaultLanguage: string;
     voice?: (turn: { turn_id: string; signal: AbortSignal }) => Voice;
     newId?: () => string;
     now?: () => Date;
 }): ConversationSession => {
     const newId = options.newId ?? (() => crypto.randomUUID());
     const now = options.now ?? (() => new Date());
-    const turns = new Map<string, { controller: AbortController; voice?: Voice; ends?: boolean }>();
+    const turns = new Map<string, {
+        controller: AbortController;
+        voice?: Voice;
+        language?: string;
+        ends?: boolean;
+    }>();
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const resolvers = new Map<string, (approved: boolean) => void>();
     const queue: ConversationEvent[] = [];
@@ -56,6 +65,9 @@ export const conversationRunner = (options: {
     let draining = false;
     let wakeWord: string | undefined;
     let closed = false;
+
+    const languageOf = (turn_id: string): string =>
+        turns.get(turn_id)?.language ?? options.defaultLanguage;
 
     const confirm: Confirm = (request, signal) =>
         new Promise<boolean>((resolve, reject) => {
@@ -77,7 +89,7 @@ export const conversationRunner = (options: {
                 type: "confirmation_needed",
                 turn_id: request.turn_id,
                 confirmation_id,
-                question: request.question,
+                question: request.question(languageOf(request.turn_id)),
                 expires_at: expires_at.toISOString(),
             });
         });
@@ -95,6 +107,14 @@ export const conversationRunner = (options: {
         transcribe: options.transcribe,
         dispatch: (event) => dispatch(event),
         voice: (turn_id) => turns.get(turn_id)?.voice,
+        language: languageOf,
+        setLanguage: (turn_id, language) => {
+            const turn = turns.get(turn_id);
+            if (!turn) return;
+
+            turn.language = language;
+            turn.voice?.speakIn(language);
+        },
     });
 
     // A turn's entry lives from its start until it is aborted or its brain ends.
@@ -121,7 +141,7 @@ export const conversationRunner = (options: {
         const onSlowTool = () => {
             if (!said) {
                 said = true;
-                voice?.say(acknowledgement());
+                voice?.say(acknowledgement(languageOf(turn_id)));
             }
 
             // While a stream is open, the endpoint expects speech and holds its "still working" tick.
@@ -157,7 +177,10 @@ export const conversationRunner = (options: {
 
             logger.error("Turn {turn_id} failed: {error}", { turn_id, error });
 
-            const message = "I couldn't answer that. Please try again.";
+            const message = inLanguage({
+                en: "I couldn't answer that. Please try again.",
+                fr: "Je n'ai pas pu répondre. Veuillez réessayer.",
+            }, languageOf(turn_id));
 
             voice?.say(`\n${message}`);
             await voice?.finish();
