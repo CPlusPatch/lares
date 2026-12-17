@@ -18,21 +18,27 @@ from lares_speech.idle import IdleModel
 from lares_speech.info import stt_info
 from lares_speech.language import LanguageDetector
 from lares_speech.models import PARAKEET_V3
-from lares_speech.stt import Recognizer, SttHandler
+from lares_speech.stt import Recognition, Recognizer, SttHandler
 
 
 class FakeRecognizer:
-    def __init__(self, text: str = "hello world", error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        text: str = "hello world",
+        error: Exception | None = None,
+        confidence: float | None = None,
+    ) -> None:
         self.text = text
+        self.confidence = confidence
         self.error = error
         self.received: list[np.ndarray] = []
 
-    def transcribe(self, samples: np.ndarray) -> str:
+    def transcribe(self, samples: np.ndarray) -> Recognition:
         self.received.append(samples)
         if self.error is not None:
             raise self.error
 
-        return self.text
+        return Recognition(self.text, self.confidence)
 
 
 class Loader:
@@ -224,3 +230,21 @@ async def test_the_hint_of_an_utterance_without_audio_is_dropped(tmp_path: Path)
             event = await read_event(client)
 
     assert Transcript.from_event(event).language == "en"
+
+
+async def test_the_transcript_carries_the_confidence_rounded(tmp_path: Path) -> None:
+    model = IdleModel(Loader(FakeRecognizer("Paris.", confidence=0.87654)), 0)
+
+    async with serving(model, tmp_path / "stt.sock") as uri:
+        event = await transcribe(uri, [stereo_chunk(2205)])
+
+    assert event.data["lares_confidence"] == 0.877
+
+
+async def test_an_empty_transcript_has_no_confidence(tmp_path: Path) -> None:
+    model = IdleModel(Loader(FakeRecognizer("", confidence=0.9)), 0)
+
+    async with serving(model, tmp_path / "stt.sock") as uri:
+        event = await transcribe(uri, [stereo_chunk(2205)])
+
+    assert "lares_confidence" not in event.data

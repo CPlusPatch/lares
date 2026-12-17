@@ -47,7 +47,10 @@ def test_transcribes_the_english_sample(tmp_path: Path) -> None:
     download_file(file_url(PARAKEET_V3, EN_WAV.path), wav, EN_WAV)
     recognizer = SherpaRecognizer(model_dir(PARAKEET_V3, default_cache_dir()), threads=2)
 
-    text = recognizer.transcribe(read_wav_16khz_mono(wav)).lower()
+    recognition = recognizer.transcribe(read_wav_16khz_mono(wav))
+    text = recognition.text.lower()
 
     assert "ask not what your country can do for you" in text
     assert "do for your country" in text
+    assert recognition.confidence is not None
+    assert 0 < recognition.confidence <= 1

@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import math
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -27,8 +29,15 @@ MAX_BYTES = MAX_SECONDS * SAMPLE_RATE * SAMPLE_WIDTH
 PADDING = np.zeros(round(0.3 * SAMPLE_RATE), dtype=np.float32)
 
 
+@dataclass(frozen=True)
+class Recognition:
+    text: str
+    # Geometric mean of the token probabilities, in (0, 1]. None when nothing was recognized.
+    confidence: float | None
+
+
 class Recognizer(Protocol):
-    def transcribe(self, samples: np.ndarray) -> str:
+    def transcribe(self, samples: np.ndarray) -> Recognition:
         """Transcribes 16 kHz mono float32 samples in [-1, 1]."""
         ...
 
@@ -45,12 +54,16 @@ class SherpaRecognizer:
             decoding_method="greedy_search",
         )
 
-    def transcribe(self, samples: np.ndarray) -> str:
+    def transcribe(self, samples: np.ndarray) -> Recognition:
         stream = self._recognizer.create_stream()
         stream.accept_waveform(SAMPLE_RATE, np.concatenate([PADDING, samples, PADDING]))
         self._recognizer.decode_stream(stream)
 
-        return stream.result.text.strip()
+        text = stream.result.text.strip()
+        log_probs = stream.result.ys_log_probs
+        confidence = math.exp(sum(log_probs) / len(log_probs)) if text and log_probs else None
+
+        return Recognition(text, confidence)
 
 
 class SttHandler(AsyncEventHandler):
@@ -117,17 +130,24 @@ class SttHandler(AsyncEventHandler):
         samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
 
         try:
-            text = await self._model.run(lambda recognizer: recognizer.transcribe(samples))
+            recognition = await self._model.run(lambda recognizer: recognizer.transcribe(samples))
         except Exception:
             log.exception("Transcription failed")
             await self.write_event(Error(text="Transcription failed", code="stt-failed").event())
             return
 
+        text = recognition.text
+
         # The recognizer is not told the language, so the hint only labels a text too short to tell.
         fallback = hint if hint in self._detector.languages else self._detector.languages[0]
         language = self._detector.detect(text, fallback) if text else None
 
-        await self.write_event(Transcript(text=text, language=language).event())
+        event = Transcript(text=text, language=language).event()
+        if text and recognition.confidence is not None:
+            # Lares' extension field; other Wyoming clients ignore unknown keys.
+            event.data["lares_confidence"] = round(recognition.confidence, 3)
+
+        await self.write_event(event)
 
 
 def _new_converter() -> AudioChunkConverter:
