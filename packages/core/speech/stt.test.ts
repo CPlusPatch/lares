@@ -40,7 +40,11 @@ Deno.test("transcribe sends the audio and returns the transcript's text", async 
             format,
         });
 
-        assertEquals(heard, { text: "turn on the lights", language: undefined });
+        assertEquals(heard, {
+            text: "turn on the lights",
+            language: undefined,
+            confidence: undefined,
+        });
         await service.settled();
         assertEquals(service.sessions[0].received, [
             { type: "transcribe", data: {} },
@@ -64,7 +68,7 @@ Deno.test("transcribe sends only the format's fields", async () => {
             format: { ...format, extra: true } as typeof format,
         });
 
-        assertEquals(heard, { text: "", language: undefined });
+        assertEquals(heard, { text: "", language: undefined, confidence: undefined });
         await service.settled();
         assertEquals(service.sessions[0].received[1], { type: "audio-start", data: format });
     });
@@ -212,6 +216,7 @@ Deno.test("a transcript that arrives early stops the source", async () => {
         assertEquals(await transcribe({ uri: service.uri, audio: endless(), format }), {
             text: "enough",
             language: undefined,
+            confidence: undefined,
         });
         await closed.promise;
         await service.settled();
@@ -243,7 +248,35 @@ Deno.test("transcribe returns the transcript's language, and none when it is nul
         }, async (service) => {
             const heard = await transcribe({ uri: service.uri, audio: frames(), format });
 
-            assertEquals(heard, { text: data.text, language });
+            assertEquals(heard, { text: data.text, language, confidence: undefined });
         });
     }
+});
+
+Deno.test("transcribe returns the transcript's confidence, and none when it is null", async () => {
+    for (const [lares_confidence, confidence] of [[0.873, 0.873], [null, undefined]] as const) {
+        await withService(async (session) => {
+            await session.until("audio-stop");
+            await session.send({ type: "transcript", data: { text: "hi", lares_confidence } });
+            await session.drain();
+        }, async (service) => {
+            const heard = await transcribe({ uri: service.uri, audio: frames(), format });
+
+            assertEquals(heard.confidence, confidence);
+        });
+    }
+});
+
+Deno.test("a transcript with a confidence outside [0, 1] rejects", async () => {
+    await withService(async (session) => {
+        await session.until("audio-stop");
+        await session.send({ type: "transcript", data: { text: "hi", lares_confidence: 1.5 } });
+        await session.drain();
+    }, async (service) => {
+        await assertRejects(
+            () => transcribe({ uri: service.uri, audio: frames(), format }),
+            Error,
+            "Invalid transcript",
+        );
+    });
 });

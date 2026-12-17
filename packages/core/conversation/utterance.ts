@@ -58,8 +58,8 @@ export const utterances = (options: {
     voice: (turn_id: string) => Voice | undefined;
     /** The language of a turn. */
     language: (turn_id: string) => string;
-    /** Sets the language of a turn to the one the speech-to-text service heard. */
-    setLanguage: (turn_id: string, language: string) => void;
+    /** Records what the speech-to-text service heard about a turn's utterance. */
+    heard: (turn_id: string, heard: { language?: string; confidence?: number }) => void;
 }): Utterances => {
     let current: Utterance | undefined;
 
@@ -80,9 +80,13 @@ export const utterances = (options: {
 
         end(utterance);
 
-        // "Oui" answering a confirmation doesn't change the turn's language.
-        if (heard.language !== undefined && confirmation_id === undefined) {
-            options.setLanguage(turn_id, heard.language);
+        // A confirmation's answer doesn't change the turn's language and never goes to the router.
+        if (confirmation_id === undefined) {
+            options.heard(turn_id, { language: heard.language, confidence: heard.confidence });
+            logger.debug("Turn {turn_id} was heard with confidence {confidence}", {
+                turn_id,
+                confidence: heard.confidence,
+            });
         }
 
         options.dispatch({ type: "transcript", turn_id, text, confirmation_id });

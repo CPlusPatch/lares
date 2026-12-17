@@ -2,15 +2,19 @@ import { z } from "zod";
 import type { AudioFormat } from "./audio.ts";
 import { consume, exchange } from "./exchange.ts";
 
-const transcript = z.object({ text: z.string(), language: z.string().nullish() });
+const transcript = z.object({
+    text: z.string(),
+    language: z.string().nullish(),
+    lares_confidence: z.number().min(0).max(1).nullish(),
+});
 
-/** What the speech-to-text service heard. */
-export type Transcript = { text: string; language?: string };
+/** What the speech-to-text service heard. `confidence` is in [0, 1]. */
+export type Transcript = { text: string; language?: string; confidence?: number };
 
 /**
  * Sends `audio` (PCM in `format`) to the speech-to-text service at `uri` and returns the text it
- * hears, with its language if the service detects it. The service can answer before the audio ends,
- * and then the rest isn't sent.
+ * hears, with its language and confidence if the service sends them. The service can answer before
+ * the audio ends, and then the rest isn't sent.
  */
 export const transcribe = async (options: {
     uri: string;
@@ -47,7 +51,11 @@ export const transcribe = async (options: {
             );
         }
 
-        return { text: parsed.data.text, language: parsed.data.language ?? undefined };
+        return {
+            text: parsed.data.text,
+            language: parsed.data.language ?? undefined,
+            confidence: parsed.data.lares_confidence ?? undefined,
+        };
     }
 
     throw new Error(

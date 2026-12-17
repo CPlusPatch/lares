@@ -61,6 +61,7 @@ export const conversationRunner = (options: {
         controller: AbortController;
         voice?: Voice;
         language?: string;
+        confidence?: number;
         ends?: boolean;
     }>();
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -114,12 +115,16 @@ export const conversationRunner = (options: {
         dispatch: (event) => dispatch(event),
         voice: (turn_id) => turns.get(turn_id)?.voice,
         language: languageOf,
-        setLanguage: (turn_id, language) => {
+        heard: (turn_id, { language, confidence }) => {
             const turn = turns.get(turn_id);
             if (!turn) return;
 
-            turn.language = language;
-            turn.voice?.speakIn(language);
+            if (language !== undefined) {
+                turn.language = language;
+                turn.voice?.speakIn(language);
+            }
+
+            turn.confidence = confidence;
         },
     });
 
