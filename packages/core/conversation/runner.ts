@@ -1,6 +1,8 @@
 import { getLogger } from "@logtape/logtape";
 import type { CoreMessage } from "@lares/protocol";
 import type { Brain, BrainTier } from "../brain/brain.ts";
+import type { Aside } from "../brain/conversations.ts";
+import type { HomeAssistantConversation } from "../home_assistant/conversation.ts";
 import type { Voice } from "../speech/voice.ts";
 import { inLanguage } from "../language.ts";
 import type { Confirm } from "../tools/gateway.ts";
@@ -39,7 +41,10 @@ export type ConversationSession = {
  * turn's reply. `transcribe` turns an utterance into text. The fixed lines of a turn come in the
  * language the speech-to-text service detected for it, else in `defaultLanguage`. `speaker` says
  * whether the endpoint has a speaker, so "louder" and "quieter" can act. `startOver` begins a new
- * brain conversation; without it, "start over" goes to the brain like any phrase.
+ * brain conversation; without it, "start over" goes to the brain like any phrase. `homeAssistant`
+ * offers each turn that isn't a control word to Home Assistant first, unless the speech-to-text
+ * confidence is below `minConfidence`. When it handles the turn, its speech is the reply, the brain
+ * isn't called, and `handled` gets the exchange.
  */
 export const conversationRunner = (options: {
     send: (message: CoreMessage) => void;
@@ -51,6 +56,12 @@ export const conversationRunner = (options: {
     defaultLanguage: string;
     speaker: boolean;
     startOver?: (signal: AbortSignal) => Promise<void>;
+    homeAssistant?: {
+        ask: HomeAssistantConversation;
+        minConfidence: number;
+        /** Called with each exchange Home Assistant handled. */
+        handled: (exchange: Aside) => void;
+    };
     voice?: (turn: { turn_id: string; signal: AbortSignal }) => Voice;
     newId?: () => string;
     now?: () => Date;
@@ -193,6 +204,27 @@ export const conversationRunner = (options: {
         }
     };
 
+    // Home Assistant's speech, or `undefined` when the brain should answer.
+    const homeAssistantLine = async (
+        turn_id: string,
+        prompt: string,
+        signal: AbortSignal,
+    ): Promise<string | undefined> => {
+        const { homeAssistant } = options;
+        const confidence = turns.get(turn_id)?.confidence;
+
+        if (!homeAssistant) return undefined;
+        if (confidence !== undefined && confidence < homeAssistant.minConfidence) return undefined;
+
+        const line = await homeAssistant.ask({
+            text: prompt,
+            language: languageOf(turn_id),
+            signal,
+        });
+
+        return signal.aborted ? undefined : line;
+    };
+
     const runTurn = async (
         turn_id: string,
         prompt: string,
@@ -213,9 +245,21 @@ export const conversationRunner = (options: {
         try {
             const word = controlWord(prompt);
             const line = word && await controlLine(word, turn_id, signal);
+            const fast = line === undefined
+                ? await homeAssistantLine(turn_id, prompt, signal)
+                : undefined;
             let reply = "";
 
-            if (line === undefined) {
+            if (fast !== undefined) {
+                reply = fast;
+                dispatch({ type: "brain_delta", turn_id, text: fast });
+                try {
+                    options.homeAssistant?.handled({ user: prompt, reply: fast });
+                } catch (error) {
+                    // The reply is out already, so only the brain's context misses it.
+                    logger.warn("Keeping Home Assistant's exchange failed: {error}", { error });
+                }
+            } else if (line === undefined) {
                 for await (
                     const text of brain.stream({
                         turn_id,

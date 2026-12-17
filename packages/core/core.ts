@@ -7,6 +7,7 @@ import { systemPrompt } from "./brain/system_prompt.ts";
 import type { Config } from "./config/load.ts";
 import { conversationRunner, type ConversationSession } from "./conversation/runner.ts";
 import type { Transcribe } from "./conversation/utterance.ts";
+import type { HomeAssistantConversation } from "./home_assistant/conversation.ts";
 import type { SpeechService } from "./speech/services.ts";
 import { transcribe } from "./speech/stt.ts";
 import { synthesize } from "./speech/tts.ts";
@@ -43,8 +44,9 @@ export type Core = {
 /**
  * Opens the database and wires the tools and the brain. `brain` defaults to the Agent SDK, and gets
  * the conversation of the device it serves. `tts` speaks replies to the sessions that have a
- * `sendAudio`, and `stt` hears the utterances. `onToolCall` sees every tool call, also the `read`
- * ones the audit log leaves out.
+ * `sendAudio`, and `stt` hears the utterances. `homeAssistant` answers a turn before the brain does,
+ * unless `home_assistant.fast_path` is off, and what it handled reaches the brain's next turn.
+ * `onToolCall` sees every tool call, also the `read` ones the audit log leaves out.
  */
 export const createCore = (
     options: {
@@ -52,6 +54,7 @@ export const createCore = (
         brain?: (gateway: ToolGateway, conversation: BrainConversation) => Brain;
         tts?: SpeechService;
         stt?: SpeechService;
+        homeAssistant?: HomeAssistantConversation;
         onToolCall?: (entry: AuditEntry) => void;
     },
 ): Core => {
@@ -160,6 +163,13 @@ export const createCore = (
                 confirmationTimeoutMs: config.confirmations.timeout_s * 1000,
                 defaultLanguage,
                 startOver: (signal) => conversations.forDevice(device).reset(signal),
+                homeAssistant: options.homeAssistant && config.home_assistant.fast_path
+                    ? {
+                        ask: options.homeAssistant,
+                        minConfidence: config.home_assistant.min_confidence,
+                        handled: (exchange) => conversations.forDevice(device).aside(exchange),
+                    }
+                    : undefined,
             });
             const session: ConversationSession = {
                 ...runner,

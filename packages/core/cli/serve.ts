@@ -3,6 +3,8 @@ import { Command } from "@cliffy/command";
 import { loadConfig } from "../config/load.ts";
 import { type Core, createCore } from "../core.ts";
 import { endpointServer } from "../endpoint/server.ts";
+import { homeAssistantConversation } from "../home_assistant/conversation.ts";
+import { readToken } from "../home_assistant/token.ts";
 import { setUpLogging } from "../log.ts";
 import { startSpeech } from "../speech/services.ts";
 import { stopSignals } from "./signals.ts";
@@ -41,7 +43,17 @@ export const serveCommand = new Command()
         };
 
         try {
-            core = createCore({ config, tts: speech.tts, stt: speech.stt });
+            const { url, token_file, agent_id, fast_path } = config.home_assistant;
+            // The schema sets `url` and `token_file` together.
+            const homeAssistant = fast_path && url !== undefined && token_file !== undefined
+                ? homeAssistantConversation({
+                    url,
+                    token: await readToken(token_file),
+                    agentId: agent_id,
+                })
+                : undefined;
+
+            core = createCore({ config, tts: speech.tts, stt: speech.stt, homeAssistant });
 
             if (Object.keys(config.endpoint.devices).length === 0) {
                 logger.warning(
