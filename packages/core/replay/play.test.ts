@@ -18,6 +18,7 @@ const caseOf = (overrides: Partial<CorpusCase> = {}): CorpusCase => ({
     name: "remember.wav",
     pcm: audio,
     text: "remember milk",
+    also: [],
     tools: [remember],
     ...overrides,
 });

@@ -21,11 +21,13 @@ tools = [{ name = "time", verdict = "allow" }]
 [[cases]]
 wav = "multiplier.wav"
 text = "Combien font 17 fois 23 ?"
+also = ["Combien font dix-sept fois vingt-trois ?"]
 tools = [{ name = "calculator", verdict = "allow", input = { expression = "17 * 23" } }]
 
 [[cases]]
 wav = "diviser.wav"
 text = "Combien font 918 divisé par 6 ?"
+also = ["Combien font neuf cent dix-huit divisé par six ?"]
 tools = [{ name = "calculator", verdict = "allow", input = { expression = "918 / 6" } }]
 
 [[cases]]
@@ -159,6 +161,7 @@ text = "Éteins toutes les lumières."
 [[cases]]
 wav = "chauffage.wav"
 text = "Mets le chauffage à 20 degrés."
+also = ["Mets le chauffage à vingt degrés."]
 
 [[cases]]
 wav = "volume.wav"
@@ -179,3 +182,4 @@ text = "Ouvre Firefox."
 [[cases]]
 wav = "minuteur.wav"
 text = "Mets un minuteur de 10 minutes."
+also = ["Mets un minuteur de dix minutes."]

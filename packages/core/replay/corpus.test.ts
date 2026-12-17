@@ -25,6 +25,7 @@ Deno.test("a corpus loads its cases with decoded audio and defaults", async () =
                 `[[cases]]
 wav = "a.wav"
 text = "remember milk"
+also = ["remember the milk"]
 answer = "yes.wav"
 
 [[cases.tools]]
@@ -49,9 +50,11 @@ text = ""
     assertEquals(corpus.cases[0].name, "a.wav");
     assertEquals(corpus.cases[0].pcm.length, 4);
     assertEquals(corpus.cases[0].answer?.length, 4);
+    assertEquals(corpus.cases[0].also, ["remember the milk"]);
     assertEquals(corpus.cases[0].tools, [
         { name: "remember", verdict: "confirm", approved: true, input: { text: "milk" } },
     ]);
+    assertEquals(corpus.cases[1].also, []);
     assertEquals(corpus.cases[1].tools, []);
     assertEquals(corpus.cases[1].answer, undefined);
 });

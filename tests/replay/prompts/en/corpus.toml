@@ -25,27 +25,34 @@ tools = [{ name = "time", verdict = "allow" }]
 
 [[cases]]
 wav = "date.wav"
-text = "What is the date today?"
+text = "What's the date today?"
 tools = [{ name = "time", verdict = "allow" }]
 
 [[cases]]
 wav = "multiply.wav"
-text = "What is 17 times 23?"
+text = "What's 17 times 23?"
+also = ["What's seventeen times twenty-three?"]
 tools = [{ name = "calculator", verdict = "allow", input = { expression = "17 * 23" } }]
 
 [[cases]]
 wav = "divide.wav"
-text = "What is 918 divided by 6?"
+text = "What's 918 divided by 6?"
+also = ["What's nine hundred and eighteen divided by six?"]
 tools = [{ name = "calculator", verdict = "allow", input = { expression = "918 / 6" } }]
 
 [[cases]]
 wav = "subtract.wav"
-text = "What is 1200 minus 345?"
+text = "What's 1200 minus 345?"
+also = [
+    "What's twelve hundred minus three hundred and forty-five?",
+    "What's twelve hundred minus three four five?",
+]
 tools = [{ name = "calculator", verdict = "allow", input = { expression = "1200 - 345" } }]
 
 [[cases]]
 wav = "split-bill.wav"
 text = "Split 84 between three people."
+also = ["Split eighty-four between three people."]
 tools = [{ name = "calculator", verdict = "allow", input = { expression = "84 / 3" } }]
 
 [[cases]]
@@ -68,7 +75,7 @@ tools = [{ name = "remember", verdict = "confirm", approved = true, input = { te
 
 [[cases]]
 wav = "remember-vegetarian.wav"
-text = "Remember that I am vegetarian."
+text = "Remember that I'm vegetarian."
 answer = "sure.wav"
 tools = [{ name = "remember", verdict = "confirm", approved = true, input = { text = "vegetarian", pinned = true } }]
 
@@ -132,7 +139,7 @@ text = "How far away is the moon?"
 
 [[cases]]
 wav = "capital.wav"
-text = "What is the capital of Australia?"
+text = "What's the capital of Australia?"
 
 [[cases]]
 wav = "pasta.wav"
@@ -180,7 +187,7 @@ text = "Which films did Hayao Miyazaki direct?"
 
 [[cases]]
 wav = "names-linux.wav"
-text = "What is the difference between NixOS and Arch Linux?"
+text = "What's the difference between NixOS and Arch Linux?"
 
 [[cases]]
 wav = "names-typescript.wav"
@@ -188,7 +195,7 @@ text = "Is TypeScript faster than Python?"
 
 [[cases]]
 wav = "names-github.wav"
-text = "What is a pull request on GitHub?"
+text = "What's a pull request on GitHub?"
 
 [[cases]]
 wav = "names-cities.wav"
@@ -205,6 +212,9 @@ text = "The leaves on my basil plant are turning yellow, and I only water it onc
 [[cases]]
 wav = "long-travel.wav"
 text = "If I leave at noon and the drive takes four hours, but I stop for lunch on the way, when will I arrive?"
+also = [
+    "If I leave at noon and the drive takes 4 hours, but I stop for lunch on the way, when will I arrive?",
+]
 
 [[cases]]
 wav = "trailing-and.wav"
@@ -249,6 +259,7 @@ text = "Dim the bedroom lights a little."
 [[cases]]
 wav = "heating.wav"
 text = "Set the heating to 20 degrees."
+also = ["Set the heating to twenty degrees."]
 
 [[cases]]
 wav = "volume-up.wav"
@@ -277,7 +288,9 @@ text = "Lock the screen."
 [[cases]]
 wav = "timer.wav"
 text = "Set a timer for 10 minutes."
+also = ["Set a timer for ten minutes."]
 
 [[cases]]
 wav = "alarm.wav"
 text = "Wake me up at 7 tomorrow morning."
+also = ["Wake me up at seven tomorrow morning."]

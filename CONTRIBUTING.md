@@ -60,6 +60,9 @@ deno task lares say "What time is it?" --out /tmp/time.wav
 ffmpeg -i /tmp/time.wav -ar 16000 -ac 1 tests/replay/time.wav
 ```
 
+Speech-to-text writes numbers as digits or as words. List the other spellings of a case's `text` in
+`also`, and the closest one counts.
+
 ### Record your own voice
 
 `tests/replay/prompts/en` and `fr` hold sentences to read aloud. Copy one out of the repo, then

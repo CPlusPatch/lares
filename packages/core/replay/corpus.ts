@@ -20,6 +20,7 @@ const corpusSchema = z.strictObject({
         z.strictObject({
             wav: z.string().min(1),
             text: z.string(),
+            also: z.array(z.string()).default([]),
             answer: z.string().min(1).optional(),
             tools: z.array(toolSchema).default([]),
         }).refine(
@@ -40,6 +41,8 @@ export type CorpusCase = {
     pcm: Uint8Array;
     /** The expected transcript, after wake phrase stripping. */
     text: string;
+    /** Other transcripts that are right too, like numbers in words. */
+    also: string[];
     /** The PCM of the WAV spoken when a confirmation is asked. */
     answer?: Uint8Array;
     tools: ExpectedTool[];

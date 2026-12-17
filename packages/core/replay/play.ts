@@ -143,7 +143,7 @@ export const playCase = async (options: {
                 name: testCase.name,
                 expected: testCase.text,
                 heard: text,
-                ...wordErrors(testCase.text, text),
+                ...wordErrors(testCase.text, text, testCase.also),
                 actionsRight: actionsProblem === undefined,
                 problem: turnProblem ?? actionsProblem,
                 latency,
