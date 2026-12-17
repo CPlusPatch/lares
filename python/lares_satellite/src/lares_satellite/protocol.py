@@ -140,6 +140,18 @@ class AudioStop:
     turn_id: str
 
 
+class VolumeChange(StrEnum):
+    UP = "up"
+    DOWN = "down"
+
+
+@dataclass(frozen=True)
+class Volume:
+    type: ClassVar[str] = "volume"
+    turn_id: str
+    change: VolumeChange
+
+
 CoreMessage = (
     Welcome
     | TurnState
@@ -149,6 +161,7 @@ CoreMessage = (
     | Transcript
     | AudioStart
     | AudioStop
+    | Volume
 )
 
 CORE_MESSAGES: dict[str, type[CoreMessage]] = {cls.type: cls for cls in get_args(CoreMessage)}

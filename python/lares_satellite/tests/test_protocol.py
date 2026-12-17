@@ -15,6 +15,8 @@ from lares_satellite.protocol import (
     TurnState,
     TurnStateName,
     UtteranceEnd,
+    Volume,
+    VolumeChange,
     Wake,
     Welcome,
     decode,
@@ -75,6 +77,9 @@ def test_decode_builds_the_message() -> None:
         ErrorCode.INTERNAL, ""
     )
     assert decode('{"type":"transcript","turn_id":"t","text":""}') == Transcript("t", "")
+    assert decode('{"type":"volume","turn_id":"t","change":"down"}') == Volume(
+        "t", VolumeChange.DOWN
+    )
 
 
 def test_decode_parses_the_confirmation_deadline() -> None:

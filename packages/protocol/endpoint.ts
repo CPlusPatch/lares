@@ -190,6 +190,14 @@ export const audioStop = z.strictObject({
 });
 export type AudioStop = z.infer<typeof audioStop>;
 
+/** Asks the endpoint to step its own output volume up or down. */
+export const volume = z.strictObject({
+    type: z.literal("volume"),
+    turn_id: id,
+    change: z.enum(["up", "down"]),
+});
+export type Volume = z.infer<typeof volume>;
+
 /** Every message the core sends to an endpoint. */
 export const coreMessage = z.discriminatedUnion("type", [
     welcome,
@@ -200,5 +208,6 @@ export const coreMessage = z.discriminatedUnion("type", [
     transcript,
     audioStart,
     audioStop,
+    volume,
 ]);
 export type CoreMessage = z.infer<typeof coreMessage>;

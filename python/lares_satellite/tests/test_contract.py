@@ -17,6 +17,7 @@ from lares_satellite.protocol import (
     Hello,
     TurnStateName,
     UtteranceEnd,
+    VolumeChange,
     Wake,
     decode,
     encode,
@@ -41,6 +42,7 @@ CORE_SAMPLES = [
     {"type": "transcript", "turn_id": "t1", "text": "what time is it"},
     {"type": "audio_start", "turn_id": "t1", "rate": 24000},
     {"type": "audio_stop", "turn_id": "t1"},
+    {"type": "volume", "turn_id": "t1", "change": "up"},
 ]
 
 
@@ -104,6 +106,12 @@ def test_error_codes_match_the_schema() -> None:
     schema = variant("core_message", "error")["properties"]["code"]["enum"]
 
     assert {code.value for code in ErrorCode} == set(schema)
+
+
+def test_volume_changes_match_the_schema() -> None:
+    schema = variant("core_message", "volume")["properties"]["change"]["enum"]
+
+    assert {change.value for change in VolumeChange} == set(schema)
 
 
 def test_capabilities_match_the_schema() -> None:

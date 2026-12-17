@@ -91,11 +91,12 @@ const renderMessage = (
                 },
             };
 
-        // A text endpoint has no mic or speaker, so it ignores voice messages.
+        // A text endpoint has no mic or speaker, so it ignores voice and volume messages.
         case "welcome":
         case "transcript":
         case "audio_start":
         case "audio_stop":
+        case "volume":
             return { output: "", state };
     }
 };

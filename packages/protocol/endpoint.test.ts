@@ -46,6 +46,7 @@ const coreExamples: Record<string, unknown> = {
     "transcript of nothing": { type: "transcript", turn_id: "t1", text: "" },
     audio_start: { type: "audio_start", turn_id: "t1", rate: 22_050 },
     audio_stop: { type: "audio_stop", turn_id: "t1" },
+    volume: { type: "volume", turn_id: "t1", change: "up" },
 };
 
 type Direction = { schema: z.ZodType; def: string; examples: Record<string, unknown> };
