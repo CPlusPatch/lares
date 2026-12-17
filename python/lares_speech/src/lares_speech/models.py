@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from lares_models import ModelFile, ModelSpec, hugging_face_url
+from lares_models import ModelError, ModelFile, ModelSpec, hugging_face_url
 
 
 @dataclass(frozen=True)
@@ -84,3 +84,45 @@ JARVIS_HIGH = _speech_model(
     ),
     languages=("en",),
 )
+
+SIWIS_MEDIUM = _speech_model(
+    name="fr_FR-siwis-medium",
+    kind="tts",
+    repo="rhasspy/piper-voices",
+    revision="58a8b9408e89ae616f72cdef2df05ebce43aa58d",
+    files=(
+        ModelFile(
+            "fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx",
+            "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef",
+            63221984,
+        ),
+        ModelFile(
+            "fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json",
+            "3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43",
+            6369,
+        ),
+    ),
+    languages=("fr",),
+)
+
+# The voice that speaks each language.
+VOICES = {"en": JARVIS_HIGH, "fr": SIWIS_MEDIUM}
+
+
+def voices_for(languages: tuple[str, ...]) -> dict[str, SpeechModel]:
+    """Returns the voice of each language, or fails for one without a voice."""
+    missing = [language for language in languages if language not in VOICES]
+    if missing:
+        raise ModelError(f"No voice for {', '.join(missing)}; voices exist for {', '.join(VOICES)}")
+
+    return {language: VOICES[language] for language in languages}
+
+
+def check_recognized(languages: tuple[str, ...]) -> None:
+    """Fails for a language the speech recognizer does not support."""
+    unsupported = [language for language in languages if language not in PARAKEET_V3.languages]
+    if unsupported:
+        raise ModelError(
+            f"{PARAKEET_V3.name} does not support {', '.join(unsupported)}; "
+            f"it supports {', '.join(PARAKEET_V3.languages)}"
+        )

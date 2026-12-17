@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from functools import partial
 from pathlib import Path
 
@@ -17,12 +17,14 @@ from wyoming.tts import (
     SynthesizeStart,
     SynthesizeStop,
     SynthesizeStopped,
+    SynthesizeVoice,
 )
 
 from lares_speech.idle import IdleModel
 from lares_speech.info import tts_info
-from lares_speech.models import JARVIS_HIGH
-from lares_speech.tts import TtsHandler, split_sentences
+from lares_speech.language import LanguageDetector
+from lares_speech.models import JARVIS_HIGH, SIWIS_MEDIUM, VOICES
+from lares_speech.tts import Synthesizer, TtsHandler, split_sentences
 
 RATE = 1000
 BYTES_PER_CHAR = 100
@@ -48,15 +50,25 @@ class FakeSynthesizer:
 
 
 @asynccontextmanager
-async def serving(synthesizer: FakeSynthesizer, socket: Path) -> AsyncGenerator[str]:
+async def serving_voices(
+    synthesizers: dict[str, FakeSynthesizer], socket: Path
+) -> AsyncGenerator[str]:
     uri = f"unix://{socket}"
     server = AsyncServer.from_uri(uri)
-    model = IdleModel(synthesizer.load, 0)
-    await server.start(partial(TtsHandler, tts_info(JARVIS_HIGH), model, RATE))
+    models: dict[str, IdleModel[Synthesizer]] = {
+        language: IdleModel(fake.load, 0) for language, fake in synthesizers.items()
+    }
+    detector = LanguageDetector(tuple(synthesizers))
+    info = tts_info(VOICES[language] for language in synthesizers)
+    await server.start(partial(TtsHandler, info, models, detector, RATE))
     try:
         yield uri
     finally:
         await server.stop()
+
+
+def serving(synthesizer: FakeSynthesizer, socket: Path) -> AbstractAsyncContextManager[str]:
+    return serving_voices({"en": synthesizer}, socket)
 
 
 async def read_event(client: AsyncClient) -> Event:
@@ -306,3 +318,93 @@ async def test_synthesis_exception_gives_error_event(tmp_path: Path) -> None:
 )
 def test_split_sentences(text: str, sentences: list[str], rest: str) -> None:
     assert split_sentences(text) == (sentences, rest)
+
+
+ENGLISH = "Good evening, how are you doing today? "
+FRENCH = "Il fait très beau aujourd'hui, nous allons sortir ensemble. "
+
+
+async def speak_two_voices(
+    tmp_path: Path, events: list[Event]
+) -> tuple[FakeSynthesizer, FakeSynthesizer]:
+    english, french = FakeSynthesizer(), FakeSynthesizer()
+
+    async with serving_voices({"en": english, "fr": french}, tmp_path / "tts.sock") as uri:
+        async with AsyncClient.from_uri(uri) as client:
+            for event in events:
+                await client.write_event(event)
+            await read_until(client, AudioStop)
+
+    return english, french
+
+
+async def test_describe_lists_every_configured_voice(tmp_path: Path) -> None:
+    async with serving_voices(
+        {"en": FakeSynthesizer(), "fr": FakeSynthesizer()}, tmp_path / "tts.sock"
+    ) as uri:
+        async with AsyncClient.from_uri(uri) as client:
+            await client.write_event(Describe().event())
+            event = await read_event(client)
+
+    [program] = Info.from_event(event).tts
+    assert [voice.name for voice in program.voices] == [JARVIS_HIGH.name, SIWIS_MEDIUM.name]
+    assert [voice.languages for voice in program.voices] == [["en"], ["fr"]]
+
+
+async def test_each_sentence_is_spoken_in_the_voice_of_its_language(tmp_path: Path) -> None:
+    text = ENGLISH + FRENCH + "Thank you very much for coming."
+
+    english, french = await speak_two_voices(tmp_path, [Synthesize(text=text).event()])
+
+    assert english.texts == [ENGLISH.strip(), "Thank you very much for coming."]
+    assert french.texts == [FRENCH.strip()]
+
+
+async def test_a_voice_loads_only_when_it_is_used(tmp_path: Path) -> None:
+    english, french = await speak_two_voices(tmp_path, [Synthesize(text=ENGLISH).event()])
+
+    assert (english.loads, french.loads) == (1, 0)
+
+
+@pytest.mark.parametrize("language", ["fr", "fr-FR", "fr_FR", "FR_fr"])
+async def test_the_hint_with_or_without_a_region_speaks_a_short_sentence_in_that_voice(
+    tmp_path: Path, language: str
+) -> None:
+    voice = SynthesizeVoice(language=language)
+
+    english, french = await speak_two_voices(
+        tmp_path, [Synthesize(text="Paris.", voice=voice).event()]
+    )
+
+    assert (english.texts, french.texts) == ([], ["Paris."])
+
+
+@pytest.mark.parametrize("voice", [None, SynthesizeVoice(language="de"), SynthesizeVoice(name="x")])
+async def test_an_absent_or_unknown_hint_speaks_a_short_sentence_in_the_default_voice(
+    tmp_path: Path, voice: SynthesizeVoice | None
+) -> None:
+    english, french = await speak_two_voices(
+        tmp_path, [Synthesize(text="Paris.", voice=voice).event()]
+    )
+
+    assert (english.texts, french.texts) == (["Paris."], [])
+
+
+async def test_the_streaming_hint_applies_to_the_stream_and_not_to_the_next(
+    tmp_path: Path,
+) -> None:
+    english, french = FakeSynthesizer(), FakeSynthesizer()
+
+    async with serving_voices({"en": english, "fr": french}, tmp_path / "tts.sock") as uri:
+        async with AsyncClient.from_uri(uri) as client:
+            await client.write_event(SynthesizeStart(voice=SynthesizeVoice(language="fr")).event())
+            await client.write_event(SynthesizeChunk(text="Paris.").event())
+            await client.write_event(SynthesizeStop().event())
+            await read_until(client, SynthesizeStopped)
+            await client.write_event(SynthesizeStart().event())
+            await client.write_event(SynthesizeChunk(text="Paris.").event())
+            await client.write_event(SynthesizeStop().event())
+            await read_until(client, SynthesizeStopped)
+
+    assert french.texts == ["Paris."]
+    assert english.texts == ["Paris."]

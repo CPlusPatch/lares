@@ -16,6 +16,7 @@ from wyoming.server import AsyncServer
 
 from lares_speech.idle import IdleModel
 from lares_speech.info import stt_info
+from lares_speech.language import LanguageDetector
 from lares_speech.models import PARAKEET_V3
 from lares_speech.stt import Recognizer, SttHandler
 
@@ -46,10 +47,14 @@ class Loader:
 
 
 @asynccontextmanager
-async def serving(model: IdleModel[Recognizer], socket: Path) -> AsyncGenerator[str]:
+async def serving(
+    model: IdleModel[Recognizer], socket: Path, languages: tuple[str, ...] = ("en",)
+) -> AsyncGenerator[str]:
     uri = f"unix://{socket}"
     server = AsyncServer.from_uri(uri)
-    await server.start(partial(SttHandler, stt_info(PARAKEET_V3), model))
+    await server.start(
+        partial(SttHandler, stt_info(PARAKEET_V3), model, LanguageDetector(languages))
+    )
     try:
         yield uri
     finally:
@@ -63,9 +68,11 @@ async def read_event(client: AsyncClient) -> Event:
     return event
 
 
-async def transcribe(uri: str, chunks: list[AudioChunk], rate: int = 22050) -> Event:
+async def transcribe(
+    uri: str, chunks: list[AudioChunk], rate: int = 22050, language: str | None = "en"
+) -> Event:
     async with AsyncClient.from_uri(uri) as client:
-        await client.write_event(Transcribe(language="en").event())
+        await client.write_event(Transcribe(language=language).event())
         await client.write_event(AudioStart(rate=rate, width=2, channels=2).event())
         for chunk in chunks:
             await client.write_event(chunk.event())
@@ -152,3 +159,68 @@ async def test_audio_over_the_limit_gives_error_and_is_not_transcribed(
     assert Error.from_event(event).code == "audio-too-long"
     assert Info.is_type(after.type)
     assert recognizer.received == []
+
+
+async def test_transcript_is_labelled_with_the_detected_language(tmp_path: Path) -> None:
+    model = IdleModel(Loader(FakeRecognizer("Il fait très beau aujourd'hui, allons sortir.")), 0)
+
+    async with serving(model, tmp_path / "stt.sock", ("en", "fr")) as uri:
+        event = await transcribe(uri, [stereo_chunk(2205)])
+
+    assert Transcript.from_event(event).language == "fr"
+
+
+@pytest.mark.parametrize(("hint", "expected"), [("fr-FR", "fr"), ("de", "en"), (None, "en")])
+async def test_a_short_text_takes_the_hint_when_configured_else_the_default(
+    tmp_path: Path, hint: str | None, expected: str
+) -> None:
+    model = IdleModel(Loader(FakeRecognizer("Paris.")), 0)
+
+    async with serving(model, tmp_path / "stt.sock", ("en", "fr")) as uri:
+        event = await transcribe(uri, [stereo_chunk(2205)], language=hint)
+
+    assert Transcript.from_event(event).language == expected
+
+
+async def test_the_hint_does_not_carry_to_the_next_utterance(tmp_path: Path) -> None:
+    model = IdleModel(Loader(FakeRecognizer("Paris.")), 0)
+
+    async with serving(model, tmp_path / "stt.sock", ("en", "fr")) as uri:
+        async with AsyncClient.from_uri(uri) as client:
+            languages: list[str | None] = []
+            for hint in ("fr", None):
+                if hint:
+                    await client.write_event(Transcribe(language=hint).event())
+                await client.write_event(AudioStart(rate=22050, width=2, channels=2).event())
+                await client.write_event(stereo_chunk(2205).event())
+                await client.write_event(AudioStop().event())
+                languages.append(Transcript.from_event(await read_event(client)).language)
+
+    assert languages == ["fr", "en"]
+
+
+async def test_an_empty_transcript_has_no_language(tmp_path: Path) -> None:
+    model = IdleModel(Loader(FakeRecognizer("")), 0)
+
+    async with serving(model, tmp_path / "stt.sock", ("en", "fr")) as uri:
+        event = await transcribe(uri, [stereo_chunk(2205)])
+
+    assert Transcript.from_event(event).language is None
+
+
+async def test_the_hint_of_an_utterance_without_audio_is_dropped(tmp_path: Path) -> None:
+    model = IdleModel(Loader(FakeRecognizer("Paris.")), unload_after=0)
+
+    async with serving(model, tmp_path / "stt.sock", ("en", "fr")) as uri:
+        async with AsyncClient.from_uri(uri) as client:
+            await client.write_event(Transcribe(language="fr").event())
+            await client.write_event(AudioStart(rate=22050, width=2, channels=2).event())
+            await client.write_event(AudioStop().event())
+            await read_event(client)
+
+            await client.write_event(AudioStart(rate=22050, width=2, channels=2).event())
+            await client.write_event(stereo_chunk(2205).event())
+            await client.write_event(AudioStop().event())
+            event = await read_event(client)
+
+    assert Transcript.from_event(event).language == "en"

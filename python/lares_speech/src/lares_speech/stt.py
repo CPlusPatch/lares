@@ -15,6 +15,7 @@ from wyoming.info import Describe, Info
 from wyoming.server import AsyncEventHandler
 
 from lares_speech.idle import IdleModel
+from lares_speech.language import LanguageDetector, primary_language
 
 log = logging.getLogger(__name__)
 
@@ -57,13 +58,15 @@ class SttHandler(AsyncEventHandler):
         self,
         info: Info,
         model: IdleModel[Recognizer],
+        detector: LanguageDetector,
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
     ) -> None:
         super().__init__(reader, writer)
         self._info = info
         self._model = model
-        self._language: str | None = None
+        self._detector = detector
+        self._hint: str | None = None
         self._converter = _new_converter()
         self._audio = bytearray()
         self._overflowed = False
@@ -72,7 +75,7 @@ class SttHandler(AsyncEventHandler):
         if Describe.is_type(event.type):
             await self.write_event(self._info.event())
         elif Transcribe.is_type(event.type):
-            self._language = Transcribe.from_event(event).language
+            self._hint = Transcribe.from_event(event).language
         elif AudioStart.is_type(event.type):
             self._converter = _new_converter()
             self._audio = bytearray()
@@ -104,7 +107,9 @@ class SttHandler(AsyncEventHandler):
 
     async def _transcribe(self) -> None:
         pcm = bytes(self._audio)
+        hint = primary_language(self._hint)
         self._audio = bytearray()
+        self._hint = None
         if not pcm:
             await self.write_event(Transcript(text="").event())
             return
@@ -118,7 +123,11 @@ class SttHandler(AsyncEventHandler):
             await self.write_event(Error(text="Transcription failed", code="stt-failed").event())
             return
 
-        await self.write_event(Transcript(text=text).event())
+        # The recognizer is not told the language, so the hint only labels a text too short to tell.
+        fallback = hint if hint in self._detector.languages else self._detector.languages[0]
+        language = self._detector.detect(text, fallback) if text else None
+
+        await self.write_event(Transcript(text=text, language=language).event())
 
 
 def _new_converter() -> AudioChunkConverter:

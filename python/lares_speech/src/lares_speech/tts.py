@@ -1,4 +1,4 @@
-"""Text-to-speech: a Piper voice, loaded on demand, behind a Wyoming handler."""
+"""Text-to-speech: Piper voices, loaded on demand, behind a Wyoming handler."""
 
 import asyncio
 import json
@@ -20,10 +20,12 @@ from wyoming.tts import (
     SynthesizeStart,
     SynthesizeStop,
     SynthesizeStopped,
+    SynthesizeVoice,
 )
 
 from lares_models import ModelSpec
 from lares_speech.idle import IdleModel
+from lares_speech.language import LanguageDetector, primary_language
 
 log = logging.getLogger(__name__)
 
@@ -77,23 +79,29 @@ def split_sentences(text: str) -> tuple[list[str], str]:
 
 
 class TtsHandler(AsyncEventHandler):
+    """Speaks each sentence in the voice of its language, the first of `voices` by default."""
+
     def __init__(
         self,
         info: Info,
-        model: IdleModel[Synthesizer],
+        voices: dict[str, IdleModel[Synthesizer]],
+        detector: LanguageDetector,
         sample_rate: int,
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
     ) -> None:
         super().__init__(reader, writer)
         self._info = info
-        self._model = model
+        self._voices = voices
+        self._detector = detector
+        self._default = next(iter(voices))
         self._sample_rate = sample_rate
         self._chunk_bytes = int(sample_rate * CHUNK_SECONDS) * SAMPLE_WIDTH * CHANNELS
         self._streaming = False
         self._reset()
 
     def _reset(self) -> None:
+        self._hint = self._default
         self._pending = ""
         self._chars = 0
         self._started = False
@@ -107,6 +115,7 @@ class TtsHandler(AsyncEventHandler):
                 await self._finish()
             self._streaming = True
             self._reset()
+            self._set_hint(SynthesizeStart.from_event(event).voice)
         elif SynthesizeChunk.is_type(event.type) and self._streaming:
             await self._feed(SynthesizeChunk.from_event(event).text)
         elif SynthesizeStop.is_type(event.type) and self._streaming:
@@ -115,12 +124,18 @@ class TtsHandler(AsyncEventHandler):
             self._streaming = False
         elif Synthesize.is_type(event.type) and not self._streaming:
             self._reset()
-            await self._feed(Synthesize.from_event(event).text)
+            synthesize = Synthesize.from_event(event)
+            self._set_hint(synthesize.voice)
+            await self._feed(synthesize.text)
             await self._finish()
         else:
             log.debug("Ignoring %s event", event.type)
 
         return True
+
+    def _set_hint(self, voice: SynthesizeVoice | None) -> None:
+        language = primary_language(voice.language if voice else None)
+        self._hint = language if language in self._voices else self._default
 
     async def _feed(self, text: str) -> None:
         if self._failed:
@@ -153,7 +168,8 @@ class TtsHandler(AsyncEventHandler):
         self._reset()
 
     async def _speak(self, text: str) -> None:
-        pcm = await self._run(lambda synthesizer: synthesizer.synthesize(text))
+        language = self._detector.detect(text, self._hint)
+        pcm = await self._run(language, lambda synthesizer: synthesizer.synthesize(text))
         if not pcm:
             return
 
@@ -169,12 +185,12 @@ class TtsHandler(AsyncEventHandler):
             self._started = True
             await self.write_event(AudioStart(self._sample_rate, SAMPLE_WIDTH, CHANNELS).event())
 
-    async def _run[R](self, fn: Callable[[Synthesizer], R]) -> R | None:
+    async def _run[R](self, language: str, fn: Callable[[Synthesizer], R]) -> R | None:
         if self._failed:
             return None
 
         try:
-            return await self._model.run(fn)
+            return await self._voices[language].run(fn)
         except Exception:
             log.exception("Synthesis failed")
             await self._fail("Synthesis failed", "tts-failed")

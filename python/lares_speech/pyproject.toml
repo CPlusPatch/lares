@@ -8,6 +8,7 @@ dependencies = [
     "lares-models",
     "numpy>=2",
     "piper-tts>=1.9.2",
+    "py3langid>=0.4.0",
     "sherpa-onnx>=2.0.4",
     "wyoming>=1.12.0",
 ]

@@ -1,5 +1,6 @@
 """The `Info` each Wyoming service answers a `Describe` with."""
 
+from collections.abc import Iterable
 from importlib.metadata import version
 
 from wyoming.info import AsrModel, AsrProgram, Attribution, Info, TtsProgram, TtsVoice
@@ -34,7 +35,7 @@ def stt_info(spec: SpeechModel) -> Info:
     )
 
 
-def tts_info(spec: SpeechModel) -> Info:
+def tts_info(specs: Iterable[SpeechModel]) -> Info:
     return Info(
         tts=[
             TtsProgram(
@@ -52,6 +53,7 @@ def tts_info(spec: SpeechModel) -> Info:
                         version=spec.revision,
                         languages=list(spec.languages),
                     )
+                    for spec in specs
                 ],
                 supports_synthesize_streaming=True,
             )
