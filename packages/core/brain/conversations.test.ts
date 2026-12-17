@@ -185,3 +185,113 @@ Deno.test("reset waits for a running turn and rejects when aborted first", async
     held.release();
     await conversations.idle();
 });
+
+Deno.test("asides reach the owner's turns until one reads them", async () => {
+    const { conversations } = setup();
+    const kitchen = conversations.forDevice("kitchen");
+    const first = { user: "turn off the light", reply: "Done." };
+    const second = { user: "is it cold", reply: "No, it's 21 degrees." };
+
+    kitchen.aside(first);
+    kitchen.aside(second);
+    conversations.forDevice("garage").aside({ user: "other", reply: "other" });
+
+    const unread = await kitchen.begin(never);
+    unread.release();
+    const next = await kitchen.begin(never);
+    next.asidesRead();
+    next.release();
+    const after = await kitchen.begin(never);
+    after.release();
+
+    assertEquals(unread.asides, [first, second]);
+    assertEquals(next.asides, [first, second]);
+    assertEquals(after.asides, []);
+});
+
+Deno.test("an aside made during a turn stays for the next one", async () => {
+    const { conversations } = setup();
+    const device = conversations.forDevice("kitchen");
+    const before = { user: "turn off the light", reply: "Done." };
+    const during = { user: "turn on the fan", reply: "Done." };
+
+    device.aside(before);
+    const turn = await device.begin(never);
+    device.aside(during);
+    turn.asidesRead();
+    turn.release();
+    const next = await device.begin(never);
+    next.release();
+
+    assertEquals(next.asides, [during]);
+});
+
+Deno.test("an owner keeps only the last ten asides", async () => {
+    const { conversations } = setup();
+    const device = conversations.forDevice("kitchen");
+    const exchanges = Array.from({ length: 12 }, (_, i) => ({ user: `${i}`, reply: "Done." }));
+
+    for (const exchange of exchanges) device.aside(exchange);
+    const next = await device.begin(never);
+    next.release();
+
+    assertEquals(next.asides, exchanges.slice(2));
+});
+
+Deno.test("with scope house the devices share asides", async () => {
+    const { conversations } = setup("house");
+    const exchange = { user: "turn off the light", reply: "Done." };
+
+    conversations.forDevice("kitchen").aside(exchange);
+
+    const next = await conversations.forDevice("garage").begin(never);
+    next.release();
+
+    assertEquals(next.asides, [exchange]);
+});
+
+Deno.test("reset discards the asides", async () => {
+    const { conversations } = setup();
+    const device = conversations.forDevice("kitchen");
+
+    device.aside({ user: "turn off the light", reply: "Done." });
+    await device.reset(never);
+
+    const next = await device.begin(never);
+    next.release();
+
+    assertEquals(next.asides, []);
+});
+
+Deno.test("asides made before the idle timeout don't reach the new conversation", async () => {
+    const { clock, store, conversations } = setup();
+    const device = conversations.forDevice("kitchen");
+    const stale = { user: "turn off the light", reply: "Done." };
+    const fresh = { user: "turn on the light", reply: "Done." };
+    const first = await device.begin(never);
+    await say(store, first.session);
+    first.release();
+
+    device.aside(stale);
+    clock.at += 11 * minute;
+    device.aside(fresh);
+    const next = await device.begin(never);
+    next.release();
+
+    assertEquals(next.asides, [fresh]);
+});
+
+Deno.test("a turn after the idle timeout gets no asides from before it", async () => {
+    const { clock, store, conversations } = setup();
+    const device = conversations.forDevice("kitchen");
+    const first = await device.begin(never);
+    await say(store, first.session);
+    first.release();
+
+    device.aside({ user: "turn off the light", reply: "Done." });
+    clock.at += 11 * minute;
+    const next = await device.begin(never);
+    next.release();
+
+    assertEquals(next.asides, []);
+});

@@ -8,8 +8,18 @@ export type SessionOptions = Pick<
     "sessionStore" | "sessionId" | "resume" | "persistSession"
 >;
 
+/** A request Home Assistant answered itself, and its reply. */
+export type Aside = { readonly user: string; readonly reply: string };
+
 /** A conversation held by one turn, until `release`. */
-export type HeldConversation = { session: SessionOptions; release: () => void };
+export type HeldConversation = {
+    session: SessionOptions;
+    /** The asides made since the last turn that read them. */
+    asides: readonly Aside[];
+    /** Marks `asides` as read by the brain, so the next turn doesn't get them again. */
+    asidesRead: () => void;
+    release: () => void;
+};
 
 /** How a brain turn gets its conversation. */
 export type BrainConversation = {
@@ -23,7 +33,12 @@ export type BrainConversation = {
      * conversation. Rejects with `signal.reason` if `signal` aborts first.
      */
     reset: (signal: AbortSignal) => Promise<void>;
+    /** Keeps an exchange for the owner's next turns until one reads it, or `reset` discards it. */
+    aside: (exchange: Aside) => void;
 };
+
+// The most asides kept for one owner: the oldest go first.
+const maxAsides = 10;
 
 /** The conversations of the house, by device or all in one. */
 export type BrainConversations = {
@@ -40,6 +55,8 @@ export const brainConversations = (
     options: { store: ConversationStore; scope: "device" | "house" },
 ): BrainConversations => {
     const lock = ownerLock();
+    // Asides belong to the conversation they were made in, so an idle timeout drops them.
+    const asides = new Map<string, { conversation: string; exchanges: readonly Aside[] }>();
 
     return {
         forDevice: (device) => {
@@ -52,11 +69,24 @@ export const brainConversations = (
                     try {
                         const { id, resumes } = options.store.current(owner);
                         const { sessionStore } = options.store;
+                        const kept = asides.get(owner);
+                        const taken = kept?.conversation === id ? kept.exchanges : [];
 
                         return {
                             session: resumes ? { sessionStore, resume: id } : {
                                 sessionStore,
                                 sessionId: id,
+                            },
+                            asides: taken,
+                            // Asides made during this turn stay for the next one.
+                            asidesRead: () => {
+                                const now = asides.get(owner);
+                                if (now?.conversation !== id) return;
+
+                                const rest = now.exchanges.filter((e) => !taken.includes(e));
+
+                                if (rest.length === 0) asides.delete(owner);
+                                else asides.set(owner, { conversation: id, exchanges: rest });
                             },
                             release,
                         };
@@ -74,9 +104,21 @@ export const brainConversations = (
                         // The lock can be handed over in the same tick the turn is cancelled.
                         signal.throwIfAborted();
                         options.store.startNew(owner);
+                        asides.delete(owner);
                     } finally {
                         release();
                     }
+                },
+
+                aside: (exchange) => {
+                    const { id } = options.store.current(owner);
+                    const kept = asides.get(owner);
+                    const earlier = kept?.conversation === id ? kept.exchanges : [];
+
+                    asides.set(owner, {
+                        conversation: id,
+                        exchanges: [...earlier, exchange].slice(-maxAsides),
+                    });
                 },
             };
         },

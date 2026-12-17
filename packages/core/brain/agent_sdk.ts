@@ -8,8 +8,9 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { getLogger } from "@logtape/logtape";
 import type { ToolGateway } from "../tools/gateway.ts";
+import { withAsides } from "./asides.ts";
 import { type Brain, type BrainTier, type BrainTurn, defaultModels } from "./brain.ts";
-import type { BrainConversation, SessionOptions } from "./conversations.ts";
+import type { Aside, BrainConversation, SessionOptions } from "./conversations.ts";
 
 const logger = getLogger(["lares", "brain"]);
 
@@ -106,6 +107,8 @@ export const agentSdkBrain = (
         turn: BrainTurn,
         sdk: Sdk,
         session: SessionOptions,
+        asides: readonly Aside[],
+        asidesRead: () => void,
     ): AsyncGenerator<string> {
         const context = { turn_id: turn.turn_id, signal: turn.signal };
         const server = sdk.createSdkMcpServer({
@@ -182,7 +185,7 @@ export const agentSdkBrain = (
 
         try {
             response = sdk.query({
-                prompt: turn.prompt,
+                prompt: withAsides(turn.prompt, asides),
                 options: {
                     abortController: controller,
                     includePartialMessages: true,
@@ -208,6 +211,7 @@ export const agentSdkBrain = (
                     systemPrompt: options.systemPrompt?.(),
                 },
             });
+            asidesRead();
             turn.signal.addEventListener("abort", cancel, { once: true });
 
             for await (const delta of textDeltas(response, turn.signal)) {
@@ -238,7 +242,13 @@ export const agentSdkBrain = (
                 // The lock can be won just as the turn is cancelled.
                 turn.signal.throwIfAborted();
 
-                yield* run(turn, sdk, held?.session ?? { persistSession: false });
+                yield* run(
+                    turn,
+                    sdk,
+                    held?.session ?? { persistSession: false },
+                    held?.asides ?? [],
+                    () => held?.asidesRead(),
+                );
             } finally {
                 held?.release();
             }

@@ -2,7 +2,7 @@ import { assertEquals, assertRejects } from "@std/assert";
 import { memoryAudit } from "../tools/audit.ts";
 import { toolGateway } from "../tools/gateway.ts";
 import { agentSdkBrain, type Sdk } from "./agent_sdk.ts";
-import type { BrainConversation, SessionOptions } from "./conversations.ts";
+import type { Aside, BrainConversation, SessionOptions } from "./conversations.ts";
 import { type InterruptBehaviour, result, scriptedSdk, text, wait } from "./test_sdk.ts";
 
 const gateway = toolGateway({
@@ -13,20 +13,32 @@ const gateway = toolGateway({
 
 const reason = new Error("stop");
 
-// A conversation that notes when each turn begins and releases it, and what had been saved by then.
-const fakeConversation = (session: SessionOptions, saved: () => number = () => 0) => {
+// A conversation that notes when each turn begins and releases it, what had been saved by then, and
+// how often its asides were read.
+const fakeConversation = (
+    session: SessionOptions,
+    saved: () => number = () => 0,
+    asides: readonly Aside[] = [],
+) => {
     const events: string[] = [];
+    const reads = { count: 0 };
     const conversation: BrainConversation = {
         begin: (signal) => {
             signal.throwIfAborted();
             events.push("begin");
 
-            return Promise.resolve({ session, release: () => events.push(`release ${saved()}`) });
+            return Promise.resolve({
+                session,
+                asides,
+                asidesRead: () => reads.count++,
+                release: () => events.push(`release ${saved()}`),
+            });
         },
         reset: () => Promise.resolve(),
+        aside: () => {},
     };
 
-    return { conversation, events };
+    return { conversation, events, reads };
 };
 
 const drain = async (stream: AsyncIterable<string>, onDelta?: (delta: string) => void) => {
@@ -79,6 +91,32 @@ Deno.test("the conversation's session options go to the query and nothing else i
         assertEquals(calls[0].options?.sessionId, "sessionId" in session ? "c1" : undefined);
         assertEquals(calls[0].options?.resume, "resume" in session ? "c1" : undefined);
         assertEquals("persistSession" in (calls[0].options ?? {}), false);
+    }
+});
+
+Deno.test("the prompt starts with the asides the conversation held, and is the user's text without any", async () => {
+    const cases = [
+        {
+            asides: [{ user: "turn off the light", reply: "Done." }],
+            prompt: [
+                "Since your last reply, Home Assistant answered these requests itself:",
+                "User: turn off the light",
+                "Home Assistant: Done.",
+                "",
+                "p",
+            ].join("\n"),
+        },
+        { asides: [], prompt: "p" },
+    ];
+
+    for (const { asides, prompt } of cases) {
+        const { sdk, calls } = scriptedSdk({ start: finish });
+        const { conversation, reads } = fakeConversation({ sessionId: "c1" }, undefined, asides);
+
+        await drain(agentSdkBrain({ gateway, sdk, conversation }).stream(turn()));
+
+        assertEquals(calls[0].prompt, prompt);
+        assertEquals(reads.count, 1);
     }
 });
 
@@ -174,6 +212,7 @@ Deno.test("a turn aborted while waiting for its conversation never starts the SD
                 signal.addEventListener("abort", () => reject(signal.reason))
             ),
         reset: () => Promise.resolve(),
+        aside: () => {},
     };
     const brain = agentSdkBrain({ gateway, sdk: scripted.sdk, conversation });
 
@@ -194,10 +233,13 @@ Deno.test("a turn aborted just as it gets its conversation releases it without s
 
             return Promise.resolve({
                 session: { sessionId: "c1" },
+                asides: [],
+                asidesRead: () => events.push("asides read"),
                 release: () => events.push("release"),
             });
         },
         reset: () => Promise.resolve(),
+        aside: () => {},
     };
     const brain = agentSdkBrain({ gateway, sdk: scripted.sdk, conversation });
 
@@ -208,7 +250,7 @@ Deno.test("a turn aborted just as it gets its conversation releases it without s
     assertEquals(events, ["release"]);
 });
 
-Deno.test("the conversation is released when the query fails to start, fails, or is abandoned", async () => {
+Deno.test("the conversation is released when the query fails to start, fails, or is abandoned, and its asides count as read once the query started", async () => {
     const throwing = {
         ...scriptedSdk().sdk,
         query: () => {
@@ -218,13 +260,13 @@ Deno.test("the conversation is released when the query fails to start, fails, or
     const failing = scriptedSdk({ start: (_, queue) => queue.push(result("error_max_turns")) });
     const abandoned = scriptedSdk({ start: (_, queue) => queue.push(text("a")) });
     const cases = [
-        { sdk: throwing, message: "no binary", early: false },
-        { sdk: failing.sdk, message: "error_max_turns", early: false },
-        { sdk: abandoned.sdk, message: "", early: true },
+        { sdk: throwing, message: "no binary", early: false, read: 0 },
+        { sdk: failing.sdk, message: "error_max_turns", early: false, read: 1 },
+        { sdk: abandoned.sdk, message: "", early: true, read: 1 },
     ];
 
-    for (const { sdk, message, early } of cases) {
-        const { conversation, events } = fakeConversation({ sessionId: "c1" });
+    for (const { sdk, message, early, read } of cases) {
+        const { conversation, events, reads } = fakeConversation({ sessionId: "c1" });
         const stream = agentSdkBrain({ gateway, sdk, conversation }).stream(turn());
 
         if (early) {
@@ -234,6 +276,7 @@ Deno.test("the conversation is released when the query fails to start, fails, or
         }
 
         assertEquals(events, ["begin", "release 0"], message);
+        assertEquals(reads.count, read, message);
     }
 });
 
