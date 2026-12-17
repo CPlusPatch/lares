@@ -128,6 +128,7 @@ const keyOf = (call: Call) => ({
 const converse = async (
     scope: "device" | "house",
     turns: readonly string[],
+    texts: readonly string[] = [],
 ): Promise<string[]> => {
     const scripted = scriptedSdk({
         start: (call, queue) => {
@@ -146,11 +147,11 @@ const converse = async (
         brain: sdkBrain(scripted.sdk),
     });
 
-    for (const device of turns) {
+    for (const [index, device] of turns.entries()) {
         const sent: CoreMessage[] = [];
         const session = core.openSession({ device, send: (message) => sent.push(message) });
 
-        session.text("hello");
+        session.text(texts[index] ?? "hello");
         await until(() => sent.some((m) => m.type === "turn_state" && m.state === "done"));
         session.close();
     }
@@ -174,6 +175,16 @@ Deno.test("with the house scope every device continues the same conversation", a
         "resume",
         "resume",
     ]);
+});
+
+Deno.test("start over makes the next turn begin a new conversation, without a brain turn of its own", async () => {
+    const calls = await converse("device", ["kitchen", "kitchen", "kitchen"], [
+        "hello",
+        "start over",
+        "hello",
+    ]);
+
+    assertEquals(calls, ["new", "new"]);
 });
 
 Deno.test("closing the core waits for a cancelled turn to be saved before closing the database", async () => {

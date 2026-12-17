@@ -1,3 +1,5 @@
+import { barePhrase } from "./phrase.ts";
+
 // Matching is whole-utterance on purpose: "yes but first tell me the weather" is not a yes.
 const yesPhrases: ReadonlySet<string> = new Set([
     "yes",
@@ -54,24 +56,12 @@ const noPhrases: ReadonlySet<string> = new Set([
     "non merci",
 ]);
 
-const fillers =
-    /^(?:(?:uh|um|euh|oh) )?(.+?)(?: (?:please|thanks|merci|s il te plait|s il vous plait))?$/;
-
-const normalise = (text: string): string =>
-    text
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/\p{M}/gu, "")
-        .replace(/[^\p{L}\p{N}]+/gu, " ")
-        .trim();
-
 /** Reads a typed or spoken answer as yes (`true`), no (`false`) or neither (`undefined`). */
 export const parseYesNo = (text: string): boolean | undefined => {
     // A question is never an answer.
     if (text.includes("?")) return undefined;
 
-    const normalised = normalise(text);
-    const bare = fillers.exec(normalised)?.[1] ?? normalised;
+    const bare = barePhrase(text);
 
     if (yesPhrases.has(bare)) return true;
     if (noPhrases.has(bare)) return false;

@@ -5,6 +5,7 @@ import type { Voice } from "../speech/voice.ts";
 import { inLanguage } from "../language.ts";
 import type { Confirm } from "../tools/gateway.ts";
 import { acknowledgements } from "./acknowledgement.ts";
+import { type ControlWord, controlWord } from "./control_words.ts";
 import { type ConversationEvent, type Effect, idle, reduce } from "./reducer.ts";
 import { type Transcribe, utterances } from "./utterance.ts";
 
@@ -36,7 +37,8 @@ export type ConversationSession = {
  * `Confirm` that asks this conversation's user, and an `endConversation` that marks a turn so its
  * `done` tells the endpoint not to listen for a follow-up. `voice` makes the voice that speaks a
  * turn's reply. `transcribe` turns an utterance into text. The fixed lines of a turn come in the
- * language the speech-to-text service detected for it, else in `defaultLanguage`.
+ * language the speech-to-text service detected for it, else in `defaultLanguage`. `startOver`
+ * begins a new brain conversation; without it, "start over" goes to the brain like any phrase.
  */
 export const conversationRunner = (options: {
     send: (message: CoreMessage) => void;
@@ -46,6 +48,7 @@ export const conversationRunner = (options: {
     confirmationTimeoutMs: number;
     /** The language of a turn that has no detected one. */
     defaultLanguage: string;
+    startOver?: (signal: AbortSignal) => Promise<void>;
     voice?: (turn: { turn_id: string; signal: AbortSignal }) => Voice;
     newId?: () => string;
     now?: () => Date;
@@ -65,6 +68,7 @@ export const conversationRunner = (options: {
     let draining = false;
     let wakeWord: string | undefined;
     let closed = false;
+    let lastReply: string | undefined;
 
     const languageOf = (turn_id: string): string =>
         turns.get(turn_id)?.language ?? options.defaultLanguage;
@@ -131,6 +135,42 @@ export const conversationRunner = (options: {
         return turn;
     };
 
+    // The line a control word answers with ("" for none), or `undefined` when the brain should answer.
+    const controlLine = async (
+        word: ControlWord,
+        turn_id: string,
+        signal: AbortSignal,
+    ): Promise<string | undefined> => {
+        const language = languageOf(turn_id);
+
+        switch (word) {
+            case "stop":
+                return "";
+
+            case "repeat":
+                return lastReply ?? inLanguage({
+                    en: "I haven't said anything yet.",
+                    fr: "Je n'ai encore rien dit.",
+                }, language);
+
+            case "start_over":
+                if (!options.startOver) return undefined;
+
+                await options.startOver(signal);
+                signal.throwIfAborted();
+                lastReply = undefined;
+
+                return inLanguage({
+                    en: "Very well, a fresh start.",
+                    fr: "Très bien, reprenons depuis le début.",
+                }, language);
+
+            // Not acted on yet.
+            default:
+                return undefined;
+        }
+    };
+
     const runTurn = async (
         turn_id: string,
         prompt: string,
@@ -149,26 +189,37 @@ export const conversationRunner = (options: {
         };
 
         try {
-            for await (
-                const text of brain.stream({
-                    turn_id,
-                    prompt,
-                    tier: options.tier,
-                    signal,
-                    onSlowTool,
-                })
-            ) {
-                if (text.trim()) said = true;
-                dispatch({ type: "brain_delta", turn_id, text });
+            const word = controlWord(prompt);
+            const line = word && await controlLine(word, turn_id, signal);
+            let reply = "";
+
+            if (line === undefined) {
+                for await (
+                    const text of brain.stream({
+                        turn_id,
+                        prompt,
+                        tier: options.tier,
+                        signal,
+                        onSlowTool,
+                    })
+                ) {
+                    if (text.trim()) said = true;
+                    reply += text;
+                    dispatch({ type: "brain_delta", turn_id, text });
+                }
+            } else if (line && !signal.aborted) {
+                dispatch({ type: "brain_delta", turn_id, text: line });
             }
 
             // `done` waits for the audio, so the turn stays `replying` meanwhile.
             await voice?.finish();
             if (!signal.aborted) {
+                if (reply.trim()) lastReply = reply;
+
                 dispatch({
                     type: "brain_done",
                     turn_id,
-                    ends_conversation: turns.get(turn_id)?.ends,
+                    ends_conversation: word === "stop" ? true : turns.get(turn_id)?.ends,
                 });
             }
         } catch (error) {

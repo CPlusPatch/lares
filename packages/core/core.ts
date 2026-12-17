@@ -158,6 +158,7 @@ export const createCore = (
                 transcribe: hear,
                 confirmationTimeoutMs: config.confirmations.timeout_s * 1000,
                 defaultLanguage,
+                startOver: (signal) => conversations.forDevice(device).reset(signal),
             });
             const session: ConversationSession = {
                 ...runner,
