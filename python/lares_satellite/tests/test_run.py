@@ -248,8 +248,8 @@ async def test_a_whole_turn(fakes: Fakes, tmp_path: Path) -> None:
             frame(QUIET, 1),
             frame(QUIET, 2),
             frame(2, 3),
-            *(frame(SPEECH, number) for number in range(4, 8)),
-            *(frame(QUIET, number) for number in range(8, 20)),
+            *(frame(SPEECH, number) for number in range(4, 12)),
+            *(frame(QUIET, number) for number in range(12, 24)),
         ]:
             fakes.frames.put_nowait(samples)
 

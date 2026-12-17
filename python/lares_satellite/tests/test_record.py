@@ -154,13 +154,13 @@ async def request(kinds: list[int], calls: Calls | None = None) -> list[np.ndarr
 
 
 async def test_a_request_starts_with_the_pre_roll_and_ends_at_the_frame_that_ends_it() -> None:
-    kinds = [QUIET] * 5 + [WAKE] + [SPEECH] * 4 + [QUIET] * 8 + [QUIET] * 3
+    kinds = [QUIET] * 5 + [WAKE] + [SPEECH] * 8 + [QUIET] * 8 + [QUIET] * 3
 
     taken = await request(kinds)
 
     # Three frames of pre-roll with the wake frame last, then up to the end of the utterance.
     assert numbers(taken)[:4] == [4, 5, 6, 7]
-    assert numbers(taken)[-1] == 6 + 4 + 4
+    assert numbers(taken)[-1] == 6 + 8 + 4
 
 
 async def test_a_request_resets_the_detector_then_chimes_at_the_wake_word() -> None:
@@ -197,9 +197,16 @@ async def test_a_request_gives_none_when_the_frames_stop_mid_utterance() -> None
     assert await request([WAKE, SPEECH, SPEECH]) is None
 
 
-async def test_a_request_is_what_the_endpoint_sends_the_core() -> None:
+@pytest.mark.parametrize(
+    "kinds",
+    [
+        [QUIET] * 3 + [WAKE] + [SPEECH] * 8 + [QUIET] * 8,
+        [QUIET] * 3 + [WAKE] + [SPEECH] * 5 + [QUIET] * 3 + [SPEECH] * 4 + [QUIET] * 8,
+    ],
+    ids=["tail into speech", "tail, pause, speech"],
+)
+async def test_a_request_is_what_the_endpoint_sends_the_core(kinds: list[int]) -> None:
     rig = Rig()
-    kinds = [QUIET] * 3 + [WAKE] + [SPEECH] * 4 + [QUIET] * 8
     all_frames = numbered(kinds, first=len(rig.streamed) + 1)
     for item in all_frames:
         rig.endpoint.frame(item)

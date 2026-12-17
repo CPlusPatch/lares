@@ -14,6 +14,8 @@ CONTEXT = 64
 STATE_SHAPE = (2, 1, 128)
 HYSTERESIS = 0.15
 MIN_SPEECH_S = 0.15
+# The rest of the wake word can last this long after the detection.
+WAKE_TAIL_S = 0.45
 
 
 class SileroVad:
@@ -82,10 +84,16 @@ class Endpointer:
         """Whether speech has started since the last `reset`."""
         return self._speaking
 
-    def reset(self, start_timeout_s: float | None = None) -> None:
+    @property
+    def since_onset(self) -> int:
+        """Samples since the first speech, or since the last one that was too short to count."""
+        return self._elapsed - self._onset
+
+    def reset(self, start_timeout_s: float | None = None, *, after_wake: bool = False) -> None:
         """Starts over. `start_timeout_s` replaces the start timeout until the next `reset`.
 
-        It also extends `max_s`, so waiting doesn't shorten a late utterance.
+        It also extends `max_s`, so waiting doesn't shorten a late utterance. With `after_wake`,
+        speech that ends within `WAKE_TAIL_S` is ignored.
         """
         self._vad.reset()
         self._start_timeout = (
@@ -94,9 +102,11 @@ class Endpointer:
             else start_timeout_s * SAMPLE_RATE
         )
         self._limit = self._max + (start_timeout_s or 0.0) * SAMPLE_RATE
+        self._tail = WAKE_TAIL_S * SAMPLE_RATE if after_wake else 0
         self._elapsed = 0
         self._active = False
         self._run = 0
+        self._onset = 0
         self._quiet = 0
         self._speaking = False
 
@@ -117,9 +127,13 @@ class Endpointer:
             self._active = probability >= self._threshold
 
         if self._active:
+            if self._run == 0 and not self._speaking:
+                self._onset = self._elapsed - WINDOW
             self._run += WINDOW
             self._quiet = 0
-            self._speaking = self._speaking or self._run >= MIN_SPEECH_S * SAMPLE_RATE
+            self._speaking = self._speaking or (
+                self._run >= MIN_SPEECH_S * SAMPLE_RATE and self._elapsed > self._tail
+            )
         else:
             self._run = 0
             self._quiet += WINDOW

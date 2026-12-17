@@ -23,7 +23,7 @@ LISTENING, THINKING, CANCELLED = (
 )
 
 
-def test_wake_aborts_playback_quiets_media_and_sends_the_last_three_frames() -> None:
+def test_wake_aborts_playback_quiets_media_and_sends_no_audio_yet() -> None:
     rig = Rig()
     start = rig.mark()
 
@@ -35,8 +35,8 @@ def test_wake_aborts_playback_quiets_media_and_sends_the_last_three_frames() -> 
         ("media", "quiet"),
         ("chime", "listening"),
         ("send", Wake(240, wake_word=PHRASE)),
-        *(("send_audio", number) for number in heard[-3:]),
     ]
+    assert heard
 
 
 def test_wake_with_less_than_three_frames_sends_what_there_is() -> None:
@@ -47,15 +47,42 @@ def test_wake_with_less_than_three_frames_sends_what_there_is() -> None:
     assert rig.sent == [Wake(160, wake_word=PHRASE)]
 
 
-def test_frames_after_the_wake_are_sent_and_not_scored() -> None:
+def test_a_tail_running_into_speech_sends_everything_from_the_pre_roll_and_is_not_scored() -> None:
     rig = Rig()
-    rig.wake()
+    heard = rig.wake()
     scored = rig.detector.scored
 
-    numbers = rig.feed(SPEECH, 3)
+    assert rig.streamed == []
+    numbers = rig.feed(SPEECH, 8)
 
-    assert rig.streamed[-3:] == numbers
+    assert rig.streamed == [*heard, *numbers]
     assert rig.detector.scored == scored
+
+
+def test_a_pause_after_the_tail_sends_only_the_pre_roll_before_the_speech() -> None:
+    rig = Rig()
+    rig.wake()
+    rig.feed(SPEECH, 5)
+    quiet = rig.feed(QUIET, 3)
+    speech = rig.feed(SPEECH, 4)
+
+    # Two frames of speech and the three before them, then each frame as it comes.
+    assert rig.streamed == [*quiet, *speech]
+
+    rig.feed(QUIET, 8)
+
+    assert rig.sent == [Wake(240, wake_word=PHRASE), UtteranceEnd()]
+
+
+def test_a_wake_followed_only_by_its_tail_sends_no_audio_and_ends_as_no_speech() -> None:
+    rig = Rig()
+    rig.wake()
+
+    rig.feed(SPEECH, 4)
+    rig.silence(1.0)
+
+    assert rig.sent == [Wake(240, wake_word=PHRASE), UtteranceEnd()]
+    assert rig.streamed == []
 
 
 def test_wake_without_a_connection_plays_the_error_chime_and_stays_idle() -> None:

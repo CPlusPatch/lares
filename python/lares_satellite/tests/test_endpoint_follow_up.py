@@ -69,6 +69,21 @@ def test_speaking_in_a_window_sends_a_wake_without_the_wake_word_and_five_frames
     assert rig.chimes == ["listening", "listening"]
 
 
+def test_a_wake_word_while_a_follow_up_is_sent_holds_audio_back_again() -> None:
+    rig = Rig()
+    rig.start_conversation()
+    rig.reply("t1", "Done")
+    rig.drain()
+    rig.feed(QUIET, DEAF_FRAMES)
+    rig.feed(SPEECH, 4)
+    sent = len(rig.streamed)
+
+    rig.wake(quiet_before=0)
+    rig.feed(SPEECH, 4)
+
+    assert len(rig.streamed) == sent
+
+
 def test_only_frames_after_the_chime_and_tail_are_heard() -> None:
     rig = Rig()
     replied(rig, "It is noon.")

@@ -33,8 +33,6 @@ from lares_satellite.vad import Endpointer, Status
 log = logging.getLogger(__name__)
 
 FRAME_MS = round(FRAME_S * 1000)
-WAKE_PRE_ROLL = 3
-WINDOW_PRE_ROLL = 5
 WORKING_FRAMES = round(3.0 / FRAME_S)
 
 Source = Literal["wake_word", "window"]
@@ -83,8 +81,8 @@ class Endpoint:
 
     def frame(self, samples: np.ndarray) -> None:
         # After a wake word the rest is the request. Without one, the wake word starts over.
+        self._capture.remember(samples)
         if self._mode is not Mode.CAPTURE or self._source == "window":
-            self._capture.remember(samples)
             score = self._detector.score(samples)
             if score >= self._config.wake.threshold:
                 self._wake_word(score)
@@ -174,18 +172,11 @@ class Endpoint:
             self._media.quiet()
 
         self._chimes.play("listening")
-        self._start_utterance("wake_word", WAKE_PRE_ROLL)
+        self._start_utterance("wake_word", self._capture.begin())
 
     def _start_utterance(self, source: Source, pre_roll_frames: int) -> None:
-        pre_roll = self._capture.pre_roll(pre_roll_frames)
         word = self._config.wake.phrase if source == "wake_word" else None
-
-        self._core.send(Wake(len(pre_roll) * FRAME_MS, wake_word=word))
-        for frame in pre_roll:
-            self._core.send_audio(frame.tobytes())
-
-        if source == "wake_word":
-            self._capture.begin()
+        self._core.send(Wake(pre_roll_frames * FRAME_MS, wake_word=word))
 
         self._mode = Mode.CAPTURE
         self._source = source
@@ -199,15 +190,20 @@ class Endpoint:
             self._expecting_turn = True
 
     def _capture_frame(self, samples: np.ndarray) -> None:
-        self._core.send_audio(samples.tobytes())
+        status = self._capture.feed(samples)
+        self._send_due()
 
-        match self._capture.feed(samples):
+        match status:
             case Status.END:
                 self._end_utterance()
             case Status.NO_SPEECH:
                 self._no_speech()
             case Status.LISTENING:
                 pass
+
+    def _send_due(self) -> None:
+        for frame in self._capture.due():
+            self._core.send_audio(frame.tobytes())
 
     def _end_utterance(self) -> None:
         self._core.send(UtteranceEnd())
@@ -229,7 +225,8 @@ class Endpoint:
         if status is Status.NO_SPEECH:
             self._window_closed()
         elif self._capture.speaking:
-            self._start_utterance("window", WINDOW_PRE_ROLL)
+            self._start_utterance("window", len(self._capture.due()))
+            self._send_due()
             if status is Status.END:
                 self._end_utterance()
 

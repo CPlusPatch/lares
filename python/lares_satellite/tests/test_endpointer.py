@@ -22,9 +22,12 @@ class ScriptedVad:
         self.resets += 1
 
 
-def run(probabilities: list[float], **options: float) -> tuple[Status, int]:
+def run(
+    probabilities: list[float], *, after_wake: bool = False, **options: float
+) -> tuple[Status, int]:
     """Feeds one window at a time and returns the final status and the windows used."""
     endpointer = Endpointer(ScriptedVad(probabilities), **options)
+    endpointer.reset(after_wake=after_wake)
 
     for used, _ in enumerate(probabilities, start=1):
         status = endpointer.feed(FRAME)
@@ -58,6 +61,15 @@ def test_no_speech_after_the_start_timeout() -> None:
 
     assert status is Status.NO_SPEECH
     assert used == 32
+
+
+def test_the_onset_is_kept_when_quiet_follows_in_the_same_frame() -> None:
+    endpointer = Endpointer(ScriptedVad([0.1] * 2 + [0.9] * 5 + [0.1]))
+
+    endpointer.feed(np.zeros(WINDOW * 8, dtype=np.int16))
+
+    assert endpointer.speaking
+    assert endpointer.since_onset == 6 * WINDOW
 
 
 def test_a_short_blip_is_not_speech() -> None:
@@ -153,3 +165,35 @@ def test_waiting_for_speech_does_not_shorten_a_late_utterance() -> None:
     statuses = [endpointer.feed(FRAME) for _ in range(60)]
 
     assert set(statuses) == {Status.LISTENING}
+
+
+def test_speech_that_ends_within_the_wake_tail_is_ignored_and_its_silence_ends_nothing() -> None:
+    status, _ = run([0.9] * 10 + [0.1] * 30, after_wake=True)
+
+    assert status is Status.LISTENING
+
+
+def test_a_burst_still_running_past_the_wake_tail_counts() -> None:
+    status, used = run([0.9] * 20 + [0.1] * 20, after_wake=True)
+
+    assert status is Status.END
+    assert used == 20 + 16
+
+
+def test_a_burst_after_the_wake_tail_counts() -> None:
+    status, _ = run([0.1] * 20 + [0.9] * 10 + [0.1] * 20, after_wake=True)
+
+    assert status is Status.END
+
+
+def test_the_wake_tail_does_not_stop_the_start_timeout() -> None:
+    status, used = run([0.9] * 10 + [0.1] * 40, after_wake=True, start_timeout_s=1.0)
+
+    assert status is Status.NO_SPEECH
+    assert used == 32
+
+
+def test_a_plain_reset_counts_speech_at_once() -> None:
+    status, _ = run([0.9] * 10 + [0.1] * 20)
+
+    assert status is Status.END

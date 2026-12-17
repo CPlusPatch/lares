@@ -63,6 +63,7 @@ class Listener:
             self._peak = 0.0
             self._awake = True
             self._frames_since_wake = 0
+            self._endpointer.reset(after_wake=True)
 
             return Event("wake", score)
 

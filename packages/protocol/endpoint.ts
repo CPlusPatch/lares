@@ -70,7 +70,11 @@ export const cancel = z.strictObject({
 });
 export type Cancel = z.infer<typeof cancel>;
 
-/** Opens an utterance. Audio frames follow, pre-roll first; `wake_word` is omitted for a follow-up. */
+/**
+ * Opens an utterance. Audio frames follow, pre-roll first; `wake_word` is omitted for a follow-up.
+ * Audio may start later, once the endpoint hears speech. `pre_roll_ms` is the most audio from
+ * before the wake that it can hold.
+ */
 export const wake = z.strictObject({
     type: z.literal("wake"),
     pre_roll_ms: z.number().int().nonnegative(),

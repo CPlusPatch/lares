@@ -26,7 +26,6 @@ from lares_satellite.audio import (
 from lares_satellite.capture import Capture
 from lares_satellite.chimes import Chimes
 from lares_satellite.config import FollowUpConfig, SatelliteConfig
-from lares_satellite.endpoint import WAKE_PRE_ROLL, WINDOW_PRE_ROLL
 from lares_satellite.listen import LEAD_IN_SAMPLES, say
 from lares_satellite.ports import ChimesPort, DetectorPort
 from lares_satellite.setup import build_detector, build_endpointer, resolve_config
@@ -134,10 +133,9 @@ async def take_request(
         return None
 
     chimes.play("listening")
-    taken = capture.pre_roll(WAKE_PRE_ROLL)
     capture.begin()
 
-    return await _until_end(frames, capture, taken)
+    return await _until_end(frames, capture, [])
 
 
 async def take_answer(
@@ -156,7 +154,7 @@ async def take_answer(
             return None
 
         if capture.speaking:
-            taken = capture.pre_roll(WINDOW_PRE_ROLL)
+            taken = list(capture.due())
 
             return taken if status is Status.END else await _until_end(frames, capture, taken)
 
@@ -164,11 +162,15 @@ async def take_answer(
 
 
 async def _until_end(
-    frames: Frames, capture: Capture, taken: list[np.ndarray]
+    frames: Frames,
+    capture: Capture,
+    taken: list[np.ndarray],
 ) -> list[np.ndarray] | None:
     async for frame in frames:
-        taken.append(frame)
-        match capture.feed(frame):
+        capture.remember(frame)
+        status = capture.feed(frame)
+        taken.extend(capture.due())
+        match status:
             case Status.END:
                 return taken
             case Status.NO_SPEECH:

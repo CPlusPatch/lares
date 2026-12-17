@@ -219,7 +219,7 @@ class Rig:
         """Hears the wake word after `quiet_before` quiet frames. Returns the frames heard."""
         return [*self.feed(QUIET, quiet_before), *self.feed(WAKE)]
 
-    def speak(self, frames: int = 4, then_quiet: int = 8) -> None:
+    def speak(self, frames: int = 8, then_quiet: int = 8) -> None:
         """Speech, then enough silence for the endpointer to end the utterance."""
         self.feed(SPEECH, frames)
         self.feed(QUIET, then_quiet)

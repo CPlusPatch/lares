@@ -89,12 +89,12 @@ def test_a_peak_that_wakes_is_not_also_near() -> None:
 
 
 def test_hearing_the_speech_after_a_wake_ends_with_its_duration() -> None:
-    heard, detector = listener([0.9], speech_windows=10)
+    heard, detector = listener([0.9], speech_windows=20)
     events = [heard.feed(FRAME)]
 
-    events += feed_all(heard, 20)
+    events += feed_all(heard, 30)
 
-    assert [str(event) for event in events if event] == ["wake  0.90", "heard 1.0 s"]
+    assert [str(event) for event in events if event] == ["wake  0.90", "heard 1.4 s"]
     assert detector.resets == 1
 
 
