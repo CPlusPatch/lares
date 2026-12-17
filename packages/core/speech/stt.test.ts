@@ -34,13 +34,13 @@ Deno.test("transcribe sends the audio and returns the transcript's text", async 
         await session.send({ type: "transcript", data: { text: "turn on the lights", extra: 1 } });
         await session.drain();
     }, async (service) => {
-        const text = await transcribe({
+        const heard = await transcribe({
             uri: service.uri,
             audio: frames([1, 2], [3, 4, 5, 6]),
             format,
         });
 
-        assertEquals(text, "turn on the lights");
+        assertEquals(heard, { text: "turn on the lights", language: undefined });
         await service.settled();
         assertEquals(service.sessions[0].received, [
             { type: "transcribe", data: {} },
@@ -58,13 +58,13 @@ Deno.test("transcribe sends only the format's fields", async () => {
         await session.send({ type: "transcript", data: { text: "" } });
         await session.drain();
     }, async (service) => {
-        const text = await transcribe({
+        const heard = await transcribe({
             uri: service.uri,
             audio: frames(),
             format: { ...format, extra: true } as typeof format,
         });
 
-        assertEquals(text, "");
+        assertEquals(heard, { text: "", language: undefined });
         await service.settled();
         assertEquals(service.sessions[0].received[1], { type: "audio-start", data: format });
     });
@@ -209,7 +209,10 @@ Deno.test("a transcript that arrives early stops the source", async () => {
         await session.send({ type: "transcript", data: { text: "enough" } });
         await session.drain();
     }, async (service) => {
-        assertEquals(await transcribe({ uri: service.uri, audio: endless(), format }), "enough");
+        assertEquals(await transcribe({ uri: service.uri, audio: endless(), format }), {
+            text: "enough",
+            language: undefined,
+        });
         await closed.promise;
         await service.settled();
         assert(produced >= 1);
@@ -224,4 +227,23 @@ Deno.test("a service that can't be reached rejects", async () => {
     listener.close();
 
     await assertRejects(() => transcribe({ uri, audio: frames(), format }), Error, uri);
+});
+
+Deno.test("transcribe returns the transcript's language, and none when it is null", async () => {
+    for (
+        const [data, language] of [[{ text: "bonjour", language: "fr" }, "fr"], [{
+            text: "hi",
+            language: null,
+        }, undefined]] as const
+    ) {
+        await withService(async (session) => {
+            await session.until("audio-stop");
+            await session.send({ type: "transcript", data });
+            await session.drain();
+        }, async (service) => {
+            const heard = await transcribe({ uri: service.uri, audio: frames(), format });
+
+            assertEquals(heard, { text: data.text, language });
+        });
+    }
 });

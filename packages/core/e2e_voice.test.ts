@@ -28,9 +28,9 @@ const order = (client: Client): string[] =>
     );
 
 /** Answers once the audio ends. */
-const hears = (text: string) => async (session: Session): Promise<void> => {
+const hears = (text: string, language?: string) => async (session: Session): Promise<void> => {
     await session.until("audio-stop");
-    await session.send({ type: "transcript", data: { text } });
+    await session.send({ type: "transcript", data: { text, language } });
     await session.drain();
 };
 
@@ -106,6 +106,34 @@ Deno.test("a spoken turn goes listening, thinking, transcript, the reply as text
                     frames,
                 );
                 assertEquals(received.at(-1), { type: "audio-stop", data: {} });
+            });
+        });
+    });
+});
+
+Deno.test("a French transcript has the text-to-speech service told the language", async () => {
+    await withService(hears("Quelle heure est-il ?", "fr"), async (stt) => {
+        await withService(speaks, async (tts) => {
+            const options = { ...plain, stt: ready(stt), tts: ready(tts) };
+
+            await withE2eServer(options, async (connect) => {
+                const client = await connectedClient(connect, { mic: true, speaker: true });
+
+                client.send({ type: "wake", pre_roll_ms: 0 });
+                client.sendRaw(new Uint8Array([1, 2]));
+                client.send({ type: "utterance_end" });
+                await client.waitFor(isDone);
+                await tts.settled();
+
+                const sent = tts.sessions[0].received;
+
+                assertEquals(sent[0], {
+                    type: "synthesize-start",
+                    data: { voice: { language: "fr" } },
+                });
+                assertEquals(sent.find((e) => e.type === "synthesize")?.data.voice, {
+                    language: "fr",
+                });
             });
         });
     });

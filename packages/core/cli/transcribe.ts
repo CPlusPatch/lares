@@ -43,12 +43,14 @@ export const transcribeFile = async (options: {
     try {
         await stt.ready;
 
-        return await transcribe({
+        const { text } = await transcribe({
             uri: stt.uri,
             audio: pcmFrames(wav.pcm, wav.format),
             format: wav.format,
             signal,
         });
+
+        return text;
     } finally {
         await stt.close();
     }

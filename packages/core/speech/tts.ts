@@ -10,20 +10,22 @@ const audioFormat = z.object({
 
 /**
  * Sends `text` to the text-to-speech service at `uri` and yields the audio it makes, as it makes
- * it. Stop iterating to cancel: that closes the connection.
+ * it. `language` is a hint for the voice. Stop iterating to cancel: that closes the connection.
  */
 export const synthesize = async function* (options: {
     uri: string;
     text: AsyncIterable<string>;
+    language?: string;
     signal?: AbortSignal;
 }): AsyncGenerator<AudioChunk> {
+    const voice = options.language === undefined ? {} : { voice: { language: options.language } };
     const events = exchange({
         uri: options.uri,
         signal: options.signal,
         send: async (connection, stop) => {
             let full = "";
 
-            await connection.send({ type: "synthesize-start", data: {} });
+            await connection.send({ type: "synthesize-start", data: voice });
             await consume(options.text, stop, async (piece) => {
                 if (piece === "") return;
 
@@ -34,7 +36,7 @@ export const synthesize = async function* (options: {
             if (stop.aborted) return;
 
             // Services that don't stream use this; streaming ones ignore it.
-            await connection.send({ type: "synthesize", data: { text: full } });
+            await connection.send({ type: "synthesize", data: { text: full, ...voice } });
             await connection.send({ type: "synthesize-stop", data: {} });
         },
     });

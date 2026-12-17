@@ -42,7 +42,7 @@ type Call = {
     frames: Uint8Array[];
     signal: AbortSignal;
     audioEnded: boolean;
-    resolve: (text: string) => void;
+    resolve: (text: string, language?: string) => void;
     reject: (error: Error) => void;
 };
 
@@ -55,7 +55,7 @@ const fakeTranscribe = () => {
                 frames: [],
                 signal,
                 audioEnded: false,
-                resolve,
+                resolve: (text, language) => resolve({ text, language }),
                 reject,
             };
 
@@ -78,6 +78,7 @@ const setUp = (options: {
 }) => {
     const sent: CoreMessage[] = [];
     const spoken: string[] = [];
+    const languages: (string | undefined)[] = [];
     const ids = options.ids ?? ["t1", "t2"];
     const runner = conversationRunner({
         send: (message) => sent.push(message),
@@ -89,8 +90,10 @@ const setUp = (options: {
                     signal,
                     send: (message) => sent.push(message),
                     sendAudio: () => {},
-                    synthesize: async function* (text) {
+                    synthesize: async function* (text, _signal, language) {
                         let said = "";
+
+                        languages.push(language);
 
                         for await (const piece of text) said += piece;
                         spoken.push(said);
@@ -110,7 +113,7 @@ const setUp = (options: {
         newId: () => ids.shift() ?? fail("out of ids"),
     });
 
-    return { runner, sent, spoken };
+    return { runner, sent, spoken, languages };
 };
 
 const finalState = (sent: CoreMessage[], turn_id: string): TurnStateName | undefined => {
@@ -460,4 +463,57 @@ Deno.test("audio and an end with no utterance do nothing", async () => {
 
     assertEquals(sent, []);
     assertEquals(calls, []);
+});
+
+Deno.test("the transcript's language is the language of the turn's speech", async () => {
+    const { calls, transcribe } = fakeTranscribe();
+    const { runner, sent, languages } = setUp({ transcribe, speaks: true });
+
+    runner.wake();
+    await until(() => calls.length === 1);
+    runner.audio(frame(1, 2));
+    runner.endUtterance();
+    await until(() => calls[0].audioEnded);
+    calls[0].resolve("Quelle heure est-il ?", "fr");
+    await until(() => finalState(sent, "t1") === "done");
+
+    assertEquals(languages, ["fr"]);
+});
+
+Deno.test("a transcript without a language leaves the turn's speech language unset", async () => {
+    const { calls, transcribe } = fakeTranscribe();
+    const { runner, sent, languages } = setUp({ transcribe, speaks: true });
+
+    runner.wake();
+    await until(() => calls.length === 1);
+    runner.audio(frame(1, 2));
+    runner.endUtterance();
+    await until(() => calls[0].audioEnded);
+    calls[0].resolve("What time is it?");
+    await until(() => finalState(sent, "t1") === "done");
+
+    assertEquals(languages, [undefined]);
+});
+
+Deno.test("a spoken answer to a confirmation doesn't change the speech language", async () => {
+    const { calls, transcribe } = fakeTranscribe();
+    const { runner, sent, languages } = setUp({
+        transcribe,
+        brain: asking,
+        speaks: true,
+        ids: ["t1", "c1", "t2"],
+    });
+
+    runner.text("unlock");
+    await until(() => sent.some((m) => m.type === "confirmation_request"));
+    runner.wake();
+    await until(() => calls.length === 1);
+    runner.audio(frame(1, 2));
+    runner.endUtterance();
+    await until(() => calls[0].audioEnded);
+    calls[0].resolve("Oui.", "fr");
+    await until(() => finalState(sent, "t1") === "done");
+
+    assert(languages.length > 0);
+    assertEquals(languages.filter((language) => language !== undefined), []);
 });

@@ -2,18 +2,22 @@ import { z } from "zod";
 import type { AudioFormat } from "./audio.ts";
 import { consume, exchange } from "./exchange.ts";
 
-const transcript = z.object({ text: z.string() });
+const transcript = z.object({ text: z.string(), language: z.string().nullish() });
+
+/** What the speech-to-text service heard. */
+export type Transcript = { text: string; language?: string };
 
 /**
  * Sends `audio` (PCM in `format`) to the speech-to-text service at `uri` and returns the text it
- * hears. The service can answer before the audio ends, and then the rest isn't sent.
+ * hears, with its language if the service detects it. The service can answer before the audio ends,
+ * and then the rest isn't sent.
  */
 export const transcribe = async (options: {
     uri: string;
     audio: AsyncIterable<Uint8Array>;
     format: AudioFormat;
     signal?: AbortSignal;
-}): Promise<string> => {
+}): Promise<Transcript> => {
     const { rate, width, channels } = options.format;
     const format = { rate, width, channels };
 
@@ -43,7 +47,7 @@ export const transcribe = async (options: {
             );
         }
 
-        return parsed.data.text;
+        return { text: parsed.data.text, language: parsed.data.language ?? undefined };
     }
 
     throw new Error(

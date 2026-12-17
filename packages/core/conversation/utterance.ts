@@ -1,6 +1,7 @@
 import { getLogger } from "@logtape/logtape";
 import { upstreamAudio } from "@lares/protocol";
 import { type PushQueue, pushQueue } from "../speech/queue.ts";
+import type { Transcript } from "../speech/stt.ts";
 import type { Voice } from "../speech/voice.ts";
 import type { ConversationEvent } from "./reducer.ts";
 import { stripWakePhrase } from "./wake_phrase.ts";
@@ -13,8 +14,11 @@ export const maxUtteranceSeconds = 60;
 const maxBytes = maxUtteranceSeconds * upstreamAudio.rate * upstreamAudio.width *
     upstreamAudio.channels;
 
-/** Turns streamed upstream audio into text. */
-export type Transcribe = (audio: AsyncIterable<Uint8Array>, signal: AbortSignal) => Promise<string>;
+/** Turns streamed upstream audio into text, and the language if the service says. */
+export type Transcribe = (
+    audio: AsyncIterable<Uint8Array>,
+    signal: AbortSignal,
+) => Promise<Transcript>;
 
 type Utterance = {
     turn_id: string;
@@ -65,11 +69,17 @@ export const utterances = (options: {
         options.dispatch({ type: "utterance_end", turn_id: utterance.turn_id });
     };
 
-    const succeed = (utterance: Utterance, heard: string): void => {
+    const succeed = (utterance: Utterance, heard: Transcript): void => {
         const { turn_id, confirmation_id, wakeWord } = utterance;
-        const text = wakeWord === undefined ? heard : stripWakePhrase(heard, wakeWord);
+        const text = wakeWord === undefined ? heard.text : stripWakePhrase(heard.text, wakeWord);
 
         end(utterance);
+
+        // "Oui" answering a confirmation doesn't change the turn's language.
+        if (heard.language !== undefined && confirmation_id === undefined) {
+            options.voice(turn_id)?.speakIn(heard.language);
+        }
+
         options.dispatch({ type: "transcript", turn_id, text, confirmation_id });
     };
 
@@ -94,7 +104,7 @@ export const utterances = (options: {
 
     const run = async (utterance: Utterance): Promise<void> => {
         try {
-            let heard: string;
+            let heard: Transcript;
 
             try {
                 heard = await options.transcribe(utterance.audio.iterable, utterance.signal);

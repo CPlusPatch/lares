@@ -95,12 +95,12 @@ export const createCore = (
     const sttReady = readiness(options.stt);
 
     const speak = (tts: SpeechService): Parameters<typeof turnVoice>[0]["synthesize"] =>
-        async function* (text, signal) {
+        async function* (text, signal, language) {
             if (!ttsReady()) {
                 throw new Error(`The text-to-speech service at ${tts.uri} isn't ready.`);
             }
 
-            yield* synthesize({ uri: tts.uri, text, signal });
+            yield* synthesize({ uri: tts.uri, text, language, signal });
         };
 
     const hear: Transcribe = (audio, signal) => {

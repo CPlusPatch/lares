@@ -231,3 +231,27 @@ Deno.test("aborting rejects with the reason and closes the connection", async ()
         await service.settled();
     });
 });
+
+Deno.test("synthesize sends the language as a voice hint, and no voice without it", async () => {
+    for (const language of ["fr", undefined]) {
+        await withService(async (session) => {
+            await session.until("synthesize-stop");
+            await session.send({ type: "synthesize-stopped", data: {} });
+            await session.drain();
+        }, async (service) => {
+            await Array.fromAsync(
+                synthesize({ uri: service.uri, text: pieces("Salut."), language }),
+            );
+            await service.settled();
+
+            const voice = language === undefined ? {} : { voice: { language } };
+
+            assertEquals(service.sessions[0].received, [
+                { type: "synthesize-start", data: voice },
+                { type: "synthesize-chunk", data: { text: "Salut." } },
+                { type: "synthesize", data: { text: "Salut.", ...voice } },
+                { type: "synthesize-stop", data: {} },
+            ]);
+        });
+    }
+});

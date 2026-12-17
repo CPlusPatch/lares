@@ -316,3 +316,36 @@ Deno.test("say after synthesize stopped reading its text doesn't throw", async (
 
     assertEquals(events, ["start 22050", "frame a", "audio_stop"]);
 });
+
+Deno.test("a stream is synthesized in the language set before it opened", async () => {
+    const languages: (string | undefined)[] = [];
+    const { voice } = setUp(async function* (text, _signal, language) {
+        languages.push(language);
+
+        for await (const piece of text) yield chunk(piece);
+    });
+
+    voice.say("Hello");
+    voice.endStream();
+    voice.speakIn("fr");
+    voice.say("Bonjour");
+    await voice.finish();
+
+    assertEquals(languages, [undefined, "fr"]);
+});
+
+Deno.test("a language set after a stream opened doesn't change that stream", async () => {
+    const languages: (string | undefined)[] = [];
+    const { voice } = setUp(async function* (text, _signal, language) {
+        languages.push(language);
+
+        for await (const piece of text) yield chunk(piece);
+    });
+
+    voice.speakIn("fr");
+    voice.say("Bonjour");
+    voice.speakIn("en");
+    await voice.finish();
+
+    assertEquals(languages, ["fr"]);
+});

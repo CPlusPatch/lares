@@ -10,6 +10,8 @@ const unavailable = "Speech is unavailable right now, so the reply is text only.
 
 /** Speaks one turn's reply. */
 export type Voice = {
+    /** Sets the language of the streams opened after this. */
+    speakIn: (language: string) => void;
     /** Adds text to the open stream. The first text that isn't only whitespace opens a stream. */
     say: (text: string) => void;
     /** Ends the open stream's text. Later text opens a new stream, after this one has finished. */
@@ -25,7 +27,11 @@ export type Voice = {
 export const turnVoice = (options: {
     turn_id: string;
     signal: AbortSignal;
-    synthesize: (text: AsyncIterable<string>, signal: AbortSignal) => AsyncIterable<AudioChunk>;
+    synthesize: (
+        text: AsyncIterable<string>,
+        signal: AbortSignal,
+        language?: string,
+    ) => AsyncIterable<AudioChunk>;
     send: (message: CoreMessage) => void;
     sendAudio: (audio: Uint8Array) => void;
 }): Voice => {
@@ -37,6 +43,7 @@ export const turnVoice = (options: {
 
     let open: PushQueue<string> | undefined;
     let tail: Promise<void> = Promise.resolve();
+    let language: string | undefined;
     let failed = false;
     let finished = false;
 
@@ -59,12 +66,12 @@ export const turnVoice = (options: {
         }
     };
 
-    const runStream = async (text: AsyncIterable<string>): Promise<void> => {
+    const runStream = async (text: AsyncIterable<string>, language?: string): Promise<void> => {
         let rate: number | undefined;
         let started = false;
 
         try {
-            for await (const chunk of options.synthesize(text, signal)) {
+            for await (const chunk of options.synthesize(text, signal, language)) {
                 if (signal.aborted) return;
 
                 if (
@@ -98,8 +105,11 @@ export const turnVoice = (options: {
 
     const openStream = (): PushQueue<string> => {
         const queue = pushQueue<string>();
+        const streamLanguage = language;
         const run = (): Promise<void> =>
-            failed || signal.aborted ? Promise.resolve() : runStream(queue.iterable);
+            failed || signal.aborted
+                ? Promise.resolve()
+                : runStream(queue.iterable, streamLanguage);
 
         // Whatever ends the stream, text said after that is dropped.
         tail = tail.then(run).finally(queue.stop);
@@ -113,6 +123,10 @@ export const turnVoice = (options: {
     };
 
     return {
+        speakIn: (next) => {
+            language = next;
+        },
+
         say: (text) => {
             if (failed || finished || signal.aborted) return;
 
