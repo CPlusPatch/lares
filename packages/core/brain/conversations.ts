@@ -18,6 +18,11 @@ export type BrainConversation = {
      * with `signal.reason` if `signal` aborts first. The caller releases when its turn has ended.
      */
     begin: (signal: AbortSignal) => Promise<HeldConversation>;
+    /**
+     * Waits for the owner's earlier turns to end, then makes the next turn start a new
+     * conversation. Rejects with `signal.reason` if `signal` aborts first.
+     */
+    reset: (signal: AbortSignal) => Promise<void>;
 };
 
 /** The conversations of the house, by device or all in one. */
@@ -59,6 +64,18 @@ export const brainConversations = (
                         release();
 
                         throw error;
+                    }
+                },
+
+                reset: async (signal) => {
+                    const release = await lock.acquire(owner, signal);
+
+                    try {
+                        // The lock can be handed over in the same tick the turn is cancelled.
+                        signal.throwIfAborted();
+                        options.store.startNew(owner);
+                    } finally {
+                        release();
                     }
                 },
             };

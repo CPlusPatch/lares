@@ -23,6 +23,7 @@ const fakeConversation = (session: SessionOptions, saved: () => number = () => 0
 
             return Promise.resolve({ session, release: () => events.push(`release ${saved()}`) });
         },
+        reset: () => Promise.resolve(),
     };
 
     return { conversation, events };
@@ -172,6 +173,7 @@ Deno.test("a turn aborted while waiting for its conversation never starts the SD
             new Promise((_, reject) =>
                 signal.addEventListener("abort", () => reject(signal.reason))
             ),
+        reset: () => Promise.resolve(),
     };
     const brain = agentSdkBrain({ gateway, sdk: scripted.sdk, conversation });
 
@@ -195,6 +197,7 @@ Deno.test("a turn aborted just as it gets its conversation releases it without s
                 release: () => events.push("release"),
             });
         },
+        reset: () => Promise.resolve(),
     };
     const brain = agentSdkBrain({ gateway, sdk: scripted.sdk, conversation });
 

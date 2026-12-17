@@ -26,7 +26,46 @@ Deno.test("the first turn of an owner starts a conversation that resumes nothing
     const first = store.current("device:kitchen");
 
     assertEquals(first.resumes, false);
-    assertEquals(store.current("device:kitchen").id === first.id, false);
+});
+
+Deno.test("a latest conversation with no entries is reused and kept fresh", async () => {
+    const { store, clock, key } = setup();
+    const first = store.current("a");
+
+    clock.at += 5 * minute;
+    assertEquals(store.current("a"), { id: first.id, resumes: false });
+
+    // An entry makes it no longer empty, and without a user message it isn't resumed.
+    await store.sessionStore.append(key(first.id), [{ type: "queue-operation", uuid: "q1" }]);
+    const next = store.current("a");
+
+    assertEquals(next.resumes, false);
+    assertEquals(next.id === first.id, false);
+});
+
+Deno.test("startNew makes the next turn use a new conversation", async () => {
+    const { store, key } = setup();
+    const { id } = store.current("a");
+    await store.sessionStore.append(key(id), [user("u1")]);
+
+    store.startNew("a");
+    const next = store.current("a");
+
+    assertEquals(next.resumes, false);
+    assertEquals(next.id === id, false);
+    assertEquals(store.current("a"), next);
+});
+
+Deno.test("startNew adds no conversation while the latest one is still empty", () => {
+    const { db, store } = setup();
+    const count = () =>
+        (db.prepare("SELECT COUNT(*) AS n FROM conversations").get() as { n: number }).n;
+    store.startNew("a");
+
+    store.startNew("a");
+    store.current("a");
+
+    assertEquals(count(), 1);
 });
 
 Deno.test("a conversation with a user message is resumed until it has been idle too long", async () => {

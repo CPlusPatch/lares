@@ -8,14 +8,16 @@ export type CurrentConversation = { id: string; resumes: boolean };
 export type ConversationStore = {
     /**
      * The conversation `owner` continues: the latest one if it was used less than `idleMs` ago and
-     * has a user message, else a new one.
+     * has a user message, else a new one. A latest conversation with no entries at all is reused.
      */
     current: (owner: string) => CurrentConversation;
+    /** Starts a new conversation for `owner`, which later turns continue. */
+    startNew: (owner: string) => void;
     /** Holds the transcripts the Agent SDK writes. The conversation id is the SDK session id. */
     sessionStore: SessionStore;
 };
 
-type LatestRow = { id: string; last_used_at: string; has_user: number };
+type LatestRow = { id: string; last_used_at: string; has_user: number; has_any: number };
 
 /** A conversation store on `db`, which must be migrated. Old conversations are kept. */
 export const conversationStore = (
@@ -26,7 +28,10 @@ export const conversationStore = (
     const latest = db.prepare(
         `SELECT id, last_used_at, EXISTS (
             SELECT 1 FROM conversation_entries WHERE conversation_id = conversations.id AND type = 'user'
-        ) AS has_user
+        ) AS has_user,
+        EXISTS (
+            SELECT 1 FROM conversation_entries WHERE conversation_id = conversations.id
+        ) AS has_any
         FROM conversations WHERE owner = ? ORDER BY last_used_at DESC, rowid DESC LIMIT 1`,
     );
     const insert = db.prepare(
@@ -66,10 +71,25 @@ export const conversationStore = (
                 return { id: row.id, resumes: true };
             }
 
+            if (row && !row.has_any) {
+                touch.run(at.toISOString(), row.id);
+
+                return { id: row.id, resumes: false };
+            }
+
             const id = crypto.randomUUID();
             insert.run(id, owner, at.toISOString());
 
             return { id, resumes: false };
+        },
+
+        startNew: (owner) => {
+            const row = latest.get(owner) as LatestRow | undefined;
+
+            // An empty latest conversation is already new.
+            if (row && !row.has_any) return;
+
+            insert.run(crypto.randomUUID(), owner, now().toISOString());
         },
 
         sessionStore: {

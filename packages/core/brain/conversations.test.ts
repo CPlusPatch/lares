@@ -156,3 +156,32 @@ Deno.test("idle waits for the turns that are running", async () => {
 
     assertEquals(idle, true);
 });
+
+Deno.test("reset makes the next turn start a new session", async () => {
+    const { store, conversations } = setup();
+    const device = conversations.forDevice("kitchen");
+    const first = await device.begin(never);
+    const id = await say(store, first.session);
+    first.release();
+
+    await device.reset(never);
+    const next = await device.begin(never);
+    next.release();
+
+    assertEquals(next.session.resume, undefined);
+    assertEquals(next.session.sessionId === id, false);
+});
+
+Deno.test("reset waits for a running turn and rejects when aborted first", async () => {
+    const { conversations } = setup();
+    const device = conversations.forDevice("kitchen");
+    const held = await device.begin(never);
+    const controller = new AbortController();
+    const reset = device.reset(controller.signal);
+
+    controller.abort(new Error("cancelled"));
+
+    await assertRejects(() => reset, Error, "cancelled");
+    held.release();
+    await conversations.idle();
+});
