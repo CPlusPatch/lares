@@ -60,6 +60,7 @@ Deno.test("sayToFile sends the text and writes the audio as a WAV", async () => 
             text: "Hello there",
             out: "/out.wav",
             config: { tts: { uri: service.uri } },
+            languages: ["en"],
             writeFile: (path, data) => {
                 written.push([path, data]);
 
@@ -81,7 +82,7 @@ Deno.test("sayToFile sends the text and writes the audio as a WAV", async () => 
 
 Deno.test("sayToFile fails without a tts section, and with empty text before starting", async () => {
     await assertRejects(
-        () => sayToFile({ text: "hi", out: "/out.wav", config: {} }),
+        () => sayToFile({ text: "hi", out: "/out.wav", config: {}, languages: ["en"] }),
         Error,
         '[speech.tts]\ncommand = ["uv", "run", "lares-speech", "tts"]',
     );
@@ -93,6 +94,7 @@ Deno.test("sayToFile fails without a tts section, and with empty text before sta
                     text: "  ",
                     out: "/out.wav",
                     config: { tts: { uri: service.uri } },
+                    languages: ["en"],
                 }),
             Error,
             "no text to say",
@@ -118,6 +120,7 @@ Deno.test("sayToFile fails when no audio comes back, and stops the service", asy
                     text: "Hello",
                     out: "/out.wav",
                     config: { tts: { command: ["tts"] } },
+                    languages: ["en"],
                     writeFile: (path) => Promise.resolve(void written.push(path)),
                     speech: { start: child.start },
                 }),
@@ -144,6 +147,7 @@ Deno.test("sayToFile names the file it can't write", async () => {
                     text: "Hello",
                     out: "/nope/out.wav",
                     config: { tts: { uri: service.uri } },
+                    languages: ["en"],
                     writeFile: () => Promise.reject(new Deno.errors.NotFound("no such directory")),
                 }),
             Error,

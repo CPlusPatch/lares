@@ -103,11 +103,13 @@ const check = async (
 
 /**
  * Starts the `kind` service from its config without waiting for it. A `command` is run by the core
- * and tried until it listens, and a `uri` is tried once. `close` stops it and is safe to repeat.
+ * with `--languages` added, and tried until it listens. A `uri` is tried once. `close` stops it and
+ * is safe to repeat.
  */
 export const startService = (
     kind: SpeechKind,
     service: ServiceConfig,
+    languages: readonly string[],
     options: SpeechOptions = {},
 ): SpeechService & { readonly close: () => Promise<void> } => {
     const closed = new AbortController();
@@ -124,7 +126,7 @@ export const startService = (
         try {
             const process = (options.start ?? startProcess)({
                 name: kind,
-                command: service.command,
+                command: [...service.command, "--languages", languages.join(",")],
             });
             const gone = new AbortController();
 
@@ -181,9 +183,13 @@ export const startService = (
  * Starts the configured services and returns at once. Check each `ready` to know when it works.
  * A service that is missing from `config` is off.
  */
-export const startSpeech = (config: SpeechConfig, options: SpeechOptions = {}): Speech => {
-    const stt = config.stt && startService("stt", config.stt, options);
-    const tts = config.tts && startService("tts", config.tts, options);
+export const startSpeech = (
+    config: SpeechConfig,
+    languages: readonly string[],
+    options: SpeechOptions = {},
+): Speech => {
+    const stt = config.stt && startService("stt", config.stt, languages, options);
+    const tts = config.tts && startService("tts", config.tts, languages, options);
 
     return {
         stt,

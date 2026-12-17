@@ -29,7 +29,10 @@ export const replayCorpus = async (options: {
     requireService(config.speech, "stt");
 
     const corpus = await loadCorpus(options.dir, { readFile: options.readFile });
-    const speech = startSpeech(config.speech, { ...options.speech, signal });
+    const speech = startSpeech(config.speech, config.assistant.languages, {
+        ...options.speech,
+        signal,
+    });
     const results: CaseResult[] = [];
 
     try {

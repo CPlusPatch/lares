@@ -20,6 +20,7 @@ Deno.test("transcribeFile sends the file's audio in frames and returns the trans
         const text = await transcribeFile({
             path: "/in.wav",
             config: { stt: { uri: service.uri } },
+            languages: ["en"],
             readFile: () => Promise.resolve(wavOf(7000)),
         });
 
@@ -37,7 +38,7 @@ Deno.test("transcribeFile sends the file's audio in frames and returns the trans
 
 Deno.test("a missing config section says what to add, and a missing file names the path", async () => {
     await assertRejects(
-        () => transcribeFile({ path: "/in.wav", config: {} }),
+        () => transcribeFile({ path: "/in.wav", config: {}, languages: ["en"] }),
         Error,
         '[speech.stt]\ncommand = ["uv", "run", "lares-speech", "stt"]',
     );
@@ -48,6 +49,7 @@ Deno.test("a missing config section says what to add, and a missing file names t
                 transcribeFile({
                     path: "/in.wav",
                     config: { stt: { uri: service.uri } },
+                    languages: ["en"],
                     readFile: () => Promise.reject(new Deno.errors.NotFound("no such file")),
                 }),
             Error,
@@ -64,6 +66,7 @@ Deno.test("a file that isn't a valid WAV fails before the service starts", async
                 transcribeFile({
                     path: "/in.wav",
                     config: { stt: { uri: service.uri } },
+                    languages: ["en"],
                     readFile: () => Promise.resolve(new TextEncoder().encode("not audio")),
                 }),
             Error,
@@ -87,6 +90,7 @@ Deno.test("an error from the service is thrown, and the service is stopped", asy
                 transcribeFile({
                     path: "/in.wav",
                     config: { stt: { command: ["stt"] } },
+                    languages: ["en"],
                     readFile: () => Promise.resolve(wavOf(100)),
                     speech: { start: child.start },
                 }),
@@ -109,6 +113,7 @@ Deno.test("aborting while the service starts stops it and ends the transcription
     const done = transcribeFile({
         path: "/in.wav",
         config: { stt: { command: ["stt"] } },
+        languages: ["en"],
         signal: abort.signal,
         readFile: () => Promise.resolve(wavOf(100)),
         speech: { start: child.start, retryMs: 10 },

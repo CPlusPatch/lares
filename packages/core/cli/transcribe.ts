@@ -16,6 +16,7 @@ import { requireService } from "./speech_config.ts";
 export const transcribeFile = async (options: {
     path: string;
     config: SpeechConfig;
+    languages: readonly string[];
     signal?: AbortSignal;
     readFile?: (path: string) => Promise<Uint8Array>;
     speech?: SpeechOptions;
@@ -37,7 +38,7 @@ export const transcribeFile = async (options: {
         throw new Error(`${path}: ${(error as Error).message}`, { cause: error });
     }
 
-    const stt = startService("stt", service, { ...options.speech, signal });
+    const stt = startService("stt", service, options.languages, { ...options.speech, signal });
 
     try {
         await stt.ready;
@@ -63,6 +64,11 @@ export const transcribeCommand = new Command()
             const config = await loadConfig({ env: Deno.env.toObject(), path });
 
             await setUpLogging(config.log);
-            print(`${await transcribeFile({ path: wav, config: config.speech, signal })}\n`);
+            print(`${await transcribeFile({
+                path: wav,
+                config: config.speech,
+                languages: config.assistant.languages,
+                signal,
+            })}\n`);
         });
     });

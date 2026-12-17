@@ -45,6 +45,10 @@ export const configSchema = z.strictObject({
     }).prefault({}),
     assistant: z.strictObject({
         name: z.string().trim().min(1).default("Lares"),
+        // Language codes for the speech services. The first is their default.
+        languages: z.array(z.string().regex(/^[a-z]{2,3}$/)).min(1)
+            .refine((codes) => new Set(codes).size === codes.length, "Languages must be unique.")
+            .default(["en"]),
     }).prefault({}),
     store: z.strictObject({ path: z.string().optional() }).prefault({}),
     conversation: z.strictObject({

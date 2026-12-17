@@ -18,7 +18,7 @@ export const serveCommand = new Command()
 
         const logger = getLogger(["lares", "cli"]);
         const stop = stopSignals();
-        const speech = startSpeech(config.speech);
+        const speech = startSpeech(config.speech, config.assistant.languages);
         let core: Core | undefined;
         let closing = false;
 

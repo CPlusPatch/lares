@@ -61,7 +61,12 @@ To give the assistant another name, set it in the config:
 ```toml
 [assistant]
 name = "Jeeves"
+languages = ["en", "fr"]
 ```
+
+`languages` lists the languages Lares speaks. It replies in the language you use, and the
+text-to-speech service gets that language to pick the voice. The first is the default, and the
+default list is `["en"]`. Voices exist for `en` and `fr`, and the French voice is a 63 MB download.
 
 Lares remembers the conversation across turns, reconnects and restarts, including turns you
 cancelled. Each device has its own conversation by default. With `scope = "house"` all devices share
@@ -91,6 +96,10 @@ The first run downloads the model to `~/.cache/lares/models` (about 670 MB for S
 TTS). Models load on the first request and unload after two minutes without one. `--help` lists the
 options.
 
+Both services take `--languages en,fr`, and the first language is the default. The English voice is
+jarvis-high and the French one is fr_FR-siwis-medium. Pass the same list as `languages` in the
+core's config.
+
 The core can start the services and check them. Add them to `~/.config/lares/config.toml`:
 
 ```toml
@@ -102,9 +111,10 @@ uri = "tcp://127.0.0.1:10200"
 ```
 
 With `command`, the core runs the program from its own working directory, adds `--uri` with a
-private unix socket, and stops it on exit. With `uri`, it connects to a service you run yourself. A
-TTS service must support streaming synthesis. `deno task lares serve` starts them and logs when each
-is ready. To try them on their own:
+private unix socket and `--languages` from `languages`, and stops it on exit. With `uri`, it
+connects to a service you run yourself, so start it with `--languages` too. A TTS service must
+support streaming synthesis. `deno task lares serve` starts them and logs when each is ready. To try
+them on their own:
 
 ```sh
 deno task lares transcribe recording.wav

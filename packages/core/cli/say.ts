@@ -37,6 +37,7 @@ export const sayToFile = async (options: {
     text: string;
     out: string;
     config: SpeechConfig;
+    languages: readonly string[];
     signal?: AbortSignal;
     writeFile?: (path: string, data: Uint8Array) => Promise<void>;
     speech?: SpeechOptions;
@@ -46,7 +47,7 @@ export const sayToFile = async (options: {
 
     if (text.trim() === "") throw new Error("There's no text to say.");
 
-    const tts = startService("tts", service, { ...options.speech, signal });
+    const tts = startService("tts", service, options.languages, { ...options.speech, signal });
     let wav: Uint8Array;
 
     try {
@@ -76,6 +77,12 @@ export const sayCommand = new Command()
             const config = await loadConfig({ env: Deno.env.toObject(), path });
 
             await setUpLogging(config.log);
-            await sayToFile({ text, out, config: config.speech, signal });
+            await sayToFile({
+                text,
+                out,
+                config: config.speech,
+                languages: config.assistant.languages,
+                signal,
+            });
         });
     });

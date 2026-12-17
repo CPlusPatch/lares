@@ -7,7 +7,7 @@ Deno.test("an empty config is valid and gets defaults", () => {
     const config = configSchema.parse({});
 
     assertEquals(config.log, { level: "info" });
-    assertEquals(config.assistant, { name: "Lares" });
+    assertEquals(config.assistant, { name: "Lares", languages: ["en"] });
     assertEquals(config.brain, { default_tier: "fast", models: defaultModels });
     assertEquals(config.confirmations.timeout_s, 30);
     assertEquals(config.conversation, { scope: "device", idle_timeout_min: 240 });
@@ -22,6 +22,18 @@ Deno.test("the assistant's name can't be blank", () => {
         "Jeeves",
     );
     assertThrows(() => configSchema.parse({ assistant: { name: " " } }));
+});
+
+Deno.test("the assistant's languages are a non-empty list of unique codes", () => {
+    const parse = (languages: unknown) => configSchema.parse({ assistant: { languages } });
+
+    assertEquals(parse(["fr", "en"]).assistant.languages, ["fr", "en"]);
+    assertEquals(parse(["fil"]).assistant.languages, ["fil"]);
+    assertThrows(() => parse([]));
+    assertThrows(() => parse(["en", "en"]));
+    assertThrows(() => parse(["EN"]));
+    assertThrows(() => parse(["e"]));
+    assertThrows(() => parse(["fr-FR"]));
 });
 
 Deno.test("endpoint port is coerced from a string and kept in range", () => {

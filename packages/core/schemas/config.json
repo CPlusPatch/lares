@@ -36,6 +36,17 @@
                     "default": "Lares",
                     "type": "string",
                     "minLength": 1
+                },
+                "languages": {
+                    "default": [
+                        "en"
+                    ],
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "pattern": "^[a-z]{2,3}$"
+                    }
                 }
             },
             "additionalProperties": false
