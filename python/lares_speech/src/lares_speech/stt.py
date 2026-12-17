@@ -22,6 +22,8 @@ SAMPLE_RATE = 16000
 SAMPLE_WIDTH = 2
 MAX_SECONDS = 60
 MAX_BYTES = MAX_SECONDS * SAMPLE_RATE * SAMPLE_WIDTH
+# Parakeet can return nothing for speech that starts or ends right at the edge of the audio.
+PADDING = np.zeros(round(0.3 * SAMPLE_RATE), dtype=np.float32)
 
 
 class Recognizer(Protocol):
@@ -44,7 +46,7 @@ class SherpaRecognizer:
 
     def transcribe(self, samples: np.ndarray) -> str:
         stream = self._recognizer.create_stream()
-        stream.accept_waveform(SAMPLE_RATE, samples)
+        stream.accept_waveform(SAMPLE_RATE, np.concatenate([PADDING, samples, PADDING]))
         self._recognizer.decode_stream(stream)
 
         return stream.result.text.strip()
