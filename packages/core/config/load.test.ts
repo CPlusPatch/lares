@@ -121,6 +121,7 @@ Deno.test("LARES_* variables override the config file", async () => {
         LARES_BRAIN__MODELS__FAST: "env-fast",
         LARES_CONFIRMATIONS__TIMEOUT_S: "10",
         LARES_CONVERSATION__IDLE_TIMEOUT_MIN: "30",
+        LARES_HOME_ASSISTANT__FAST_PATH: "false",
     };
     const { readTextFile } = fakeFiles({
         "/etc/lares.toml": [
@@ -129,12 +130,15 @@ Deno.test("LARES_* variables override the config file", async () => {
             'deep = "file-deep"',
             "[conversation]",
             'scope = "house"',
+            "[home_assistant]",
+            "fast_path = true",
             "",
         ].join("\n"),
     });
 
     const config = await loadConfig({ env, readTextFile });
 
+    assertEquals(config.home_assistant.fast_path, false);
     assertEquals(config.brain.models, { fast: "env-fast", deep: "file-deep" });
     assertEquals(config.confirmations.timeout_s, 10);
     assertEquals(config.conversation, { scope: "house", idle_timeout_min: 30 });

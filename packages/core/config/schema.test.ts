@@ -14,6 +14,11 @@ Deno.test("an empty config is valid and gets defaults", () => {
     assertEquals(config.policy, { classes: {}, tools: {} });
     assertEquals(config.endpoint, { host: "127.0.0.1", port: 7770, devices: {} });
     assertEquals(config.speech, {});
+    assertEquals(config.home_assistant, {
+        agent_id: "conversation.home_assistant",
+        fast_path: true,
+        min_confidence: 0.5,
+    });
 });
 
 Deno.test("the assistant's name can't be blank", () => {
@@ -136,6 +141,36 @@ Deno.test("a speech service URI that isn't valid is rejected with the parser's m
 Deno.test("a speech service takes no other keys", () => {
     assertThrows(() => configSchema.parse({ speech: { stt: { command: ["a"], url: "x" } } }));
     assertThrows(() => configSchema.parse({ speech: { vad: { uri: "tcp://h:1" } } }));
+});
+
+Deno.test("Home Assistant needs a url and a token file together", () => {
+    const parse = (home_assistant: unknown) => configSchema.parse({ home_assistant });
+    const url = "http://homeassistant.local:8123";
+
+    assertEquals(parse({ url, token_file: "/etc/ha-token" }).home_assistant.url, url);
+    parse({});
+    assertThrows(() => parse({ url }), Error, "token_file");
+    assertThrows(() => parse({ token_file: "/etc/ha-token" }), Error, "url");
+    assertThrows(() => parse({ url: "not a url", token_file: "/etc/ha-token" }));
+});
+
+Deno.test("Home Assistant's fast path takes booleans and the strings true and false", () => {
+    const fastPath = (value: unknown) =>
+        configSchema.parse({ home_assistant: { fast_path: value } }).home_assistant.fast_path;
+
+    assertEquals([fastPath(true), fastPath(false)], [true, false]);
+    assertEquals([fastPath("true"), fastPath("false")], [true, false]);
+    assertThrows(() => fastPath("maybe"));
+});
+
+Deno.test("Home Assistant's minimum confidence is a number from 0 to 1, also as a string", () => {
+    const minimum = (value: unknown) =>
+        configSchema.parse({ home_assistant: { min_confidence: value } }).home_assistant
+            .min_confidence;
+
+    assertEquals([minimum("0.8"), minimum(0), minimum(1)], [0.8, 0, 1]);
+    assertThrows(() => minimum(1.1));
+    assertThrows(() => minimum("-0.1"));
 });
 
 Deno.test("committed JSON Schema is current", () => {

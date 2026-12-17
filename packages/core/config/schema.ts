@@ -37,6 +37,29 @@ const speechService = z.strictObject({
     }
 });
 
+// `url` and `token_file` are set together. A refinement keeps the JSON Schema a plain object.
+const homeAssistant = z.strictObject({
+    url: z.url().optional(),
+    token_file: z.string().min(1).optional(),
+    agent_id: z.string().min(1).default("conversation.home_assistant"),
+    // Environment variables are strings, so "true" and "false" count too. Unlike a union with
+    // `z.stringbool()`, this keeps the default and the boolean type in the JSON Schema.
+    fast_path: z.preprocess(
+        (value) => value === "true" ? true : value === "false" ? false : value,
+        z.boolean().default(true),
+    ),
+    min_confidence: z.coerce.number().min(0).max(1).default(0.5),
+}).superRefine((section, context) => {
+    if ((section.url === undefined) === (section.token_file === undefined)) return;
+
+    context.addIssue({
+        code: "custom",
+        message: section.url === undefined
+            ? "Set `url` too: `token_file` needs it."
+            : "Set `token_file` too: `url` needs it.",
+    });
+});
+
 /** The config file: every section and key is optional, and defaults fill the gaps. */
 export const configSchema = z.strictObject({
     log: z.strictObject({
@@ -82,6 +105,8 @@ export const configSchema = z.strictObject({
             z.strictObject({ token_sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
         ).default({}),
     }).prefault({}),
+    // Without `url` and `token_file`, Home Assistant is not used.
+    home_assistant: homeAssistant.prefault({}),
     // A missing service is off.
     speech: z.strictObject({
         stt: speechService.optional(),

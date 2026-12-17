@@ -228,6 +228,36 @@
             },
             "additionalProperties": false
         },
+        "home_assistant": {
+            "default": {},
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "format": "uri"
+                },
+                "token_file": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "agent_id": {
+                    "default": "conversation.home_assistant",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "fast_path": {
+                    "default": true,
+                    "type": "boolean"
+                },
+                "min_confidence": {
+                    "default": 0.5,
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                }
+            },
+            "additionalProperties": false
+        },
         "speech": {
             "default": {},
             "type": "object",
