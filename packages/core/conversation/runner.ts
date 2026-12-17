@@ -37,8 +37,9 @@ export type ConversationSession = {
  * `Confirm` that asks this conversation's user, and an `endConversation` that marks a turn so its
  * `done` tells the endpoint not to listen for a follow-up. `voice` makes the voice that speaks a
  * turn's reply. `transcribe` turns an utterance into text. The fixed lines of a turn come in the
- * language the speech-to-text service detected for it, else in `defaultLanguage`. `startOver`
- * begins a new brain conversation; without it, "start over" goes to the brain like any phrase.
+ * language the speech-to-text service detected for it, else in `defaultLanguage`. `speaker` says
+ * whether the endpoint has a speaker, so "louder" and "quieter" can act. `startOver` begins a new
+ * brain conversation; without it, "start over" goes to the brain like any phrase.
  */
 export const conversationRunner = (options: {
     send: (message: CoreMessage) => void;
@@ -48,6 +49,7 @@ export const conversationRunner = (options: {
     confirmationTimeoutMs: number;
     /** The language of a turn that has no detected one. */
     defaultLanguage: string;
+    speaker: boolean;
     startOver?: (signal: AbortSignal) => Promise<void>;
     voice?: (turn: { turn_id: string; signal: AbortSignal }) => Voice;
     newId?: () => string;
@@ -165,9 +167,24 @@ export const conversationRunner = (options: {
                     fr: "Très bien, reprenons depuis le début.",
                 }, language);
 
-            // Not acted on yet.
-            default:
-                return undefined;
+            case "louder":
+            case "quieter":
+                if (!options.speaker) {
+                    return inLanguage({
+                        en: "There's no speaker here to adjust.",
+                        fr: "Il n'y a pas de haut-parleur à régler ici.",
+                    }, language);
+                }
+
+                if (!signal.aborted) {
+                    options.send({
+                        type: "volume",
+                        turn_id,
+                        change: word === "louder" ? "up" : "down",
+                    });
+                }
+
+                return "";
         }
     };
 

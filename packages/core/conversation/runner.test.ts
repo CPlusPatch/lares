@@ -72,6 +72,7 @@ const setUp = (
     const runner = conversationRunner({
         send: (message) => sent.push(message),
         brain,
+        speaker: synthesize !== undefined,
         voice: synthesize && (({ turn_id, signal }) =>
             turnVoice({
                 turn_id,
@@ -392,6 +393,7 @@ Deno.test("a send that throws is logged and the turn still runs", async () => {
         transcribe: () => Promise.reject(new Error("No speech-to-text in this test.")),
         confirmationTimeoutMs: 60_000,
         defaultLanguage: "en",
+        speaker: false,
         newId: () => "t1",
         now: () => now,
     });

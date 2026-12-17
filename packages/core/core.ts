@@ -131,6 +131,7 @@ export const createCore = (
             const { tts } = options;
             const runner = conversationRunner({
                 send,
+                speaker: sendAudio !== undefined,
                 voice: tts && sendAudio
                     ? ({ turn_id, signal }) =>
                         turnVoice({

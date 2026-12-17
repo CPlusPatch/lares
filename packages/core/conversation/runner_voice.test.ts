@@ -88,6 +88,7 @@ const setUp = (options: {
     const runner = conversationRunner({
         send: (message) => sent.push(message),
         brain: options.brain ?? (() => fakeBrain((turn) => [`heard ${turn.prompt}`])),
+        speaker: options.speaks ?? false,
         voice: options.speaks
             ? ({ turn_id, signal }) =>
                 turnVoice({

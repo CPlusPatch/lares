@@ -23,6 +23,7 @@ const setUp = (brain: () => Brain, speaks = true, defaultLanguage = "en") => {
     const runner = conversationRunner({
         send: (message) => sent.push(message),
         brain,
+        speaker: speaks,
         voice: speaks
             ? ({ turn_id, signal }) =>
                 turnVoice({

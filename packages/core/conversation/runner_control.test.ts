@@ -27,6 +27,7 @@ const setUp = (options: {
     transcribe?: Transcribe;
     ids?: string[];
     defaultLanguage?: string;
+    speaker?: boolean;
 } = {}) => {
     const sent: CoreMessage[] = [];
     const spoken: string[] = [];
@@ -61,6 +62,7 @@ const setUp = (options: {
         transcribe: options.transcribe ?? (() => Promise.reject(new Error("no speech"))),
         confirmationTimeoutMs: 60_000,
         defaultLanguage,
+        speaker: options.speaker ?? false,
         startOver: options.startOver,
         newId: () => ids.shift() ?? fail("out of ids"),
     });
@@ -203,15 +205,54 @@ Deno.test("a startOver that rejects fails the turn", async () => {
     assertEquals(prompts, []);
 });
 
-Deno.test("louder and quieter still go to the brain", async () => {
-    const { runner, sent, prompts } = setUp();
+const volumesOf = (sent: CoreMessage[]): CoreMessage[] => sent.filter((m) => m.type === "volume");
+
+Deno.test("louder and quieter change the volume before done, without the brain", async () => {
+    const { runner, sent, prompts } = setUp({ speaker: true });
 
     runner.text("Louder");
     await until(() => doneOf(sent, "t1") !== undefined);
-    runner.text("quieter");
+    runner.text("Moins fort");
     await until(() => doneOf(sent, "t2") !== undefined);
+    runner.text("quieter");
+    await until(() => doneOf(sent, "t3") !== undefined);
 
-    assertEquals(prompts, ["Louder", "quieter"]);
+    assertEquals(volumesOf(sent), [
+        { type: "volume", turn_id: "t1", change: "up" },
+        { type: "volume", turn_id: "t2", change: "down" },
+        { type: "volume", turn_id: "t3", change: "down" },
+    ]);
+    assert(
+        sent.findIndex((m) => m.type === "volume") <
+            sent.indexOf(doneOf(sent, "t1") as CoreMessage),
+    );
+    assertEquals(prompts, []);
+    assertEquals(sent.some((m) => m.type === "reply_delta"), false);
+    assertEquals(doneOf(sent, "t1"), { type: "turn_state", turn_id: "t1", state: "done" });
+});
+
+Deno.test("louder without a speaker says so and sends no volume", async () => {
+    const { runner, sent, prompts } = setUp();
+
+    runner.text("louder");
+    await until(() => doneOf(sent, "t1") !== undefined);
+
+    assertEquals(replyOf(sent, "t1"), "There's no speaker here to adjust.");
+    assertEquals(volumesOf(sent), []);
+    assertEquals(prompts, []);
+});
+
+Deno.test("repeat after a volume change repeats the previous brain reply", async () => {
+    const { runner, sent } = setUp({ speaker: true });
+
+    runner.text("the time");
+    await until(() => doneOf(sent, "t1") !== undefined);
+    runner.text("louder");
+    await until(() => doneOf(sent, "t2") !== undefined);
+    runner.text("repeat");
+    await until(() => doneOf(sent, "t3") !== undefined);
+
+    assertEquals(replyOf(sent, "t3"), "heard the time");
 });
 
 Deno.test("a stop that answers a pending confirmation is a no, not a control word", async () => {
