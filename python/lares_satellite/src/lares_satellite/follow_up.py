@@ -45,7 +45,7 @@ def _after_done(turn: Turn, config: FollowUpConfig) -> Window | Over:
     if turn.windowed or turn.ends_conversation:
         return Over("idle")
 
-    if turn.reply.strip():
+    if turn.reply.strip() or turn.changed_volume:
         seconds = config.question_s if turn.asks_question else config.reply_s
 
         return Window(seconds) if seconds > 0 else Over("idle")

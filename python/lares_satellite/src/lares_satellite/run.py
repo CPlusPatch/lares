@@ -17,6 +17,7 @@ from lares_satellite.media import media_for
 from lares_satellite.player import Player
 from lares_satellite.protocol import Capabilities, Hello
 from lares_satellite.setup import build_detector, build_endpointer, resolve_config
+from lares_satellite.volume import Volume
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +46,7 @@ async def run(args: argparse.Namespace) -> None:
     client = CoreClient(url, Hello(token, config.core.device or socket.gethostname(), capabilities))
     media = media_for(config.media.on_wake, config.media.duck_level)
     chimes = Chimes(audio.playback_device, enabled=audio.chimes)
+    volume = Volume(audio.playback_device)
 
     def drained() -> None:
         endpoint.drained()
@@ -55,6 +57,7 @@ async def run(args: argparse.Namespace) -> None:
         core=client,
         player=player,
         chimes=chimes,
+        volume=volume,
         media=media,
         detector=detector,
         endpointer=endpointer,
@@ -64,6 +67,7 @@ async def run(args: argparse.Namespace) -> None:
     async with AsyncExitStack() as cleanup:
         cleanup.push_async_callback(media.close)
         cleanup.push_async_callback(chimes.close)
+        cleanup.push_async_callback(volume.close)
         cleanup.push_async_callback(player.close)
 
         log.info("Listening for %s at %g, talking to %s", head_name, config.wake.threshold, url)

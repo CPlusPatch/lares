@@ -24,6 +24,7 @@ class Turn:
     windowed: bool = False
     ends_conversation: bool = False
     chimed_error: bool = False
+    changed_volume: bool = False
 
     @property
     def heard_nothing(self) -> bool:

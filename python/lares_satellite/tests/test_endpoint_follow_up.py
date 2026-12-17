@@ -8,8 +8,11 @@ from lares_satellite.protocol import (
     AudioStop,
     ConfirmationRequest,
     ReplyDelta,
+    TurnState,
     TurnStateName,
     UtteranceEnd,
+    Volume,
+    VolumeChange,
     Wake,
 )
 
@@ -382,3 +385,37 @@ def test_the_wake_word_in_a_window_starts_the_utterance_over() -> None:
 
     assert rig.sent[-3:] == [Wake(160), Wake(240, wake_word=PHRASE), UtteranceEnd()]
     assert rig.media == ["quiet"]
+
+
+def test_a_volume_change_steps_the_volume_and_opens_a_follow_up_window() -> None:
+    rig = Rig()
+    rig.start_conversation()
+
+    rig.say(Volume("t1", VolumeChange.UP), TurnState("t1", DONE))
+    rig.drain()
+
+    assert rig.volumes == [VolumeChange.UP]
+    assert rig.chimes == ["listening", "listening"]
+    assert frames_until_over(rig) == REPLY_WINDOW
+
+
+def test_a_volume_change_for_another_turn_is_ignored() -> None:
+    rig = Rig()
+    rig.start_conversation()
+
+    rig.say(Volume("t2", VolumeChange.DOWN), TurnState("t1", DONE))
+    rig.drain()
+
+    assert rig.volumes == []
+    assert rig.chimes == ["listening", "idle"]
+
+
+def test_a_turn_without_a_reply_or_volume_change_ends_the_conversation() -> None:
+    rig = Rig()
+    rig.start_conversation()
+
+    rig.say(TurnState("t1", DONE))
+    rig.drain()
+
+    assert rig.chimes == ["listening", "idle"]
+    assert rig.media == ["quiet", "restore"]

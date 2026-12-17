@@ -30,6 +30,7 @@ from lares_satellite.protocol import (
     Transcript,
     TurnState,
     TurnStateName,
+    VolumeChange,
     encode,
 )
 from lares_satellite.vad import WINDOW, Endpointer
@@ -120,6 +121,14 @@ class FakeChimes:
         return CHIME_S
 
 
+class FakeVolume:
+    def __init__(self, calls: list[Call]) -> None:
+        self.calls = calls
+
+    def step(self, change: VolumeChange) -> None:
+        self.calls.append(("volume", change))
+
+
 class FakeMedia:
     def __init__(self, calls: list[Call]) -> None:
         self.calls = calls
@@ -169,6 +178,7 @@ class Rig:
             core=self.core,
             player=self.player,
             chimes=FakeChimes(self.calls),
+            volume=FakeVolume(self.calls),
             media=FakeMedia(self.calls),
             detector=self.detector,
             endpointer=Endpointer(
@@ -184,6 +194,10 @@ class Rig:
     @property
     def chimes(self) -> list[object]:
         return [call[1] for call in self.calls if call[0] == "chime"]
+
+    @property
+    def volumes(self) -> list[object]:
+        return [call[1] for call in self.calls if call[0] == "volume"]
 
     @property
     def media(self) -> list[object]:

@@ -11,7 +11,14 @@ from lares_satellite.capture import Capture
 from lares_satellite.chimes import Chime
 from lares_satellite.config import SatelliteConfig
 from lares_satellite.follow_up import Over, Window, next_step
-from lares_satellite.ports import ChimesPort, CorePort, DetectorPort, MediaPort, PlayerPort
+from lares_satellite.ports import (
+    ChimesPort,
+    CorePort,
+    DetectorPort,
+    MediaPort,
+    PlayerPort,
+    VolumePort,
+)
 from lares_satellite.protocol import (
     AudioStart,
     AudioStop,
@@ -25,6 +32,7 @@ from lares_satellite.protocol import (
     TurnState,
     TurnStateName,
     UtteranceEnd,
+    Volume,
     Wake,
 )
 from lares_satellite.turn import Turn
@@ -54,6 +62,7 @@ class Endpoint:
         core: CorePort,
         player: PlayerPort,
         chimes: ChimesPort,
+        volume: VolumePort,
         media: MediaPort,
         detector: DetectorPort,
         endpointer: Endpointer,
@@ -62,6 +71,7 @@ class Endpoint:
         self._core = core
         self._player = player
         self._chimes = chimes
+        self._volume = volume
         self._media = media
         self._detector = detector
         self._capture = Capture(endpointer)
@@ -119,6 +129,11 @@ class Endpoint:
                 self._audio_start(message)
             case AudioStop() if self._ours(message.turn_id):
                 self._audio_stop()
+            case Volume() if self._ours(message.turn_id):
+                assert self._turn is not None
+                self._turn.changed_volume = True
+                log.info("Volume %s", message.change)
+                self._volume.step(message.change)
 
     def audio(self, pcm: bytes) -> None:
         if self._streaming:

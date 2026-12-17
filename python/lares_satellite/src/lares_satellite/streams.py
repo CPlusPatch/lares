@@ -32,7 +32,7 @@ class Change:
     ours: float
 
 
-def _dig(value: object, *path: str | int) -> object:
+def dig(value: object, *path: str | int) -> object:
     for key in path:
         if isinstance(key, int):
             value = value[key] if isinstance(value, list) and len(value) > key else None
@@ -58,15 +58,15 @@ def parse_streams(dump: str, *, running_only: bool) -> list[Stream]:
 
     streams: list[Stream] = []
     for obj in objects:
-        props = _dig(obj, "info", "props")
-        volume = _dig(obj, "info", "params", "Props", 0, "channelVolumes", 0)
+        props = dig(obj, "info", "props")
+        volume = dig(obj, "info", "params", "Props", 0, "channelVolumes", 0)
         if (
-            _dig(obj, "type") != NODE_TYPE
-            or _dig(props, "media.class") != STREAM_CLASS
-            or (running_only and _dig(obj, "info", "state") != "running")
-            or _text(_dig(props, "node.name")).startswith(OWN_PREFIX)
-            or _dig(props, "node.link-group") is not None
-            or not isinstance(node_id := _dig(obj, "id"), int)
+            dig(obj, "type") != NODE_TYPE
+            or dig(props, "media.class") != STREAM_CLASS
+            or (running_only and dig(obj, "info", "state") != "running")
+            or _text(dig(props, "node.name")).startswith(OWN_PREFIX)
+            or dig(props, "node.link-group") is not None
+            or not isinstance(node_id := dig(obj, "id"), int)
             or isinstance(volume, bool)
             or not isinstance(volume, int | float)
             or volume < 0
@@ -74,9 +74,9 @@ def parse_streams(dump: str, *, running_only: bool) -> list[Stream]:
             continue
 
         app = (
-            _text(_dig(props, "application.process.binary"))
-            or _text(_dig(props, "application.name"))
-            or _text(_dig(props, "node.name"))
+            _text(dig(props, "application.process.binary"))
+            or _text(dig(props, "application.name"))
+            or _text(dig(props, "node.name"))
         )
         streams.append(Stream(node_id, app, volume ** (1 / 3)))
 
