@@ -25,7 +25,8 @@ const converse = async (prompts: readonly string[], signal: AbortSignal): Promis
             audit: memoryAudit(),
             confirm: () => Promise.resolve(false),
         }),
-        systemPrompt: () => systemPrompt({ name: "Lares", speaks: true, notes: [] }),
+        systemPrompt: () =>
+            systemPrompt({ name: "Lares", languages: ["en"], speaks: true, notes: [] }),
         conversation: brainConversations({
             store: conversationStore(db, { idleMs: 60_000 }),
             scope: "house",

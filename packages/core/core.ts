@@ -78,7 +78,12 @@ export const createCore = (
             gateway,
             models: config.brain.models,
             systemPrompt: () =>
-                systemPrompt({ name: config.assistant.name, speaks, notes: notes.pinned() }),
+                systemPrompt({
+                    name: config.assistant.name,
+                    languages: config.assistant.languages,
+                    speaks,
+                    notes: notes.pinned(),
+                }),
             conversation,
         });
     };

@@ -102,7 +102,9 @@ liveTest("the time tool is called for the current time", async (signal) => {
 });
 
 liveTest("a spoken reply from a web search has no links", async (signal) => {
-    const { brain } = liveBrain(() => systemPrompt({ name: "Lares", speaks: true, notes: [] }));
+    const { brain } = liveBrain(() =>
+        systemPrompt({ name: "Lares", languages: ["en"], speaks: true, notes: [] })
+    );
 
     const reply = (await ask(brain, "Search the web: who is the mayor of Paris right now?", signal))
         .join("");
