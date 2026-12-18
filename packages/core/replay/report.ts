@@ -18,8 +18,9 @@ const percent = (rate: number): string => `${(rate * 100).toFixed(1)}%`;
 
 const caseLines = (result: CaseResult): string[] => {
     const { name, latency, problem } = result;
-    const time = latency.transcript === undefined ? "-" : `${latency.transcript} ms`;
-    const lines = [`${problem ? "FAIL" : "ok  "}  ${name}  ${time}`];
+    const time = [latency.transcript, latency.reply, latency.audio]
+        .map((ms) => ms === undefined ? "-" : `${ms}`).join(" / ");
+    const lines = [`${problem ? "FAIL" : "ok  "}  ${name}  ${time} ms`];
 
     if (result.errors > 0) {
         lines.push(`      expected: ${result.expected}`, `      heard:    ${result.heard}`);
@@ -28,6 +29,9 @@ const caseLines = (result: CaseResult): string[] => {
 
     return lines;
 };
+
+/** The time to the first audio that a reply should stay within. */
+export const latencyBudgetMs = 1500;
 
 /** Formats the results of a corpus. It passes when the WER is within `maxWer` and no case has a problem. */
 export const formatReport = (results: readonly CaseResult[], maxWer: number): Report => {
@@ -39,6 +43,7 @@ export const formatReport = (results: readonly CaseResult[], maxWer: number): Re
         ["transcript", "transcript"],
         ["first reply", "reply"],
         ["first audio", "audio"],
+        ["first reply audio", "replyAudio"],
     ];
     const medians = stages.flatMap(([label, stage]) => {
         const value = median(results.flatMap((result) => result.latency[stage] ?? []));
@@ -53,6 +58,16 @@ export const formatReport = (results: readonly CaseResult[], maxWer: number): Re
     ];
 
     if (medians.length > 0) lines.push(`Median ${medians.join(", ")}`);
+
+    const firstAudio = median(results.flatMap((result) => result.latency.audio ?? []));
+
+    if (firstAudio !== undefined) {
+        const verdict = firstAudio <= latencyBudgetMs ? "within" : "over";
+
+        lines.push(
+            `First audio median ${firstAudio} ms: ${verdict} the ${latencyBudgetMs} ms budget`,
+        );
+    }
 
     return {
         text: lines.join("\n") + "\n",

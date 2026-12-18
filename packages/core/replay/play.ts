@@ -12,7 +12,14 @@ import { scriptedBrain } from "./scripted_brain.ts";
 import { wordErrors } from "./wer.ts";
 
 /** Milliseconds from the end of the first utterance. A stage that never happened is `undefined`. */
-export type Latency = { transcript?: number; reply?: number; audio?: number };
+export type Latency = {
+    transcript?: number;
+    reply?: number;
+    /** The very first audio frame, which may be an acknowledgement before a slow tool. */
+    audio?: number;
+    /** The first audio frame of a stream that started after the first reply text or confirmation. */
+    replyAudio?: number;
+};
 
 /** What happened in one case. */
 export type CaseResult = {
@@ -80,6 +87,8 @@ export const playCase = async (options: {
         const asked = new Set<string>();
         let started = 0;
         let turn_id: string | undefined;
+        let replied = false;
+        let replyStream = false;
         let heard: string | undefined;
         let failure: string | undefined;
 
@@ -113,8 +122,12 @@ export const playCase = async (options: {
                 mark("transcript");
             } else if (message.type === "reply_delta") {
                 mark("reply");
+                replied = true;
+            } else if (message.type === "audio_start") {
+                replyStream = replied;
             } else if (message.type === "confirmation_request") {
                 mark("reply");
+                replied = true;
                 answer(message.confirmation_id).catch(finished.reject);
             } else if (message.type === "turn_state") {
                 if (message.state === "failed") {
@@ -130,7 +143,12 @@ export const playCase = async (options: {
         const session = core.openSession({
             device: "replay",
             send,
-            sendAudio: tts ? () => mark("audio") : undefined,
+            sendAudio: tts
+                ? () => {
+                    mark("audio");
+                    if (replyStream) mark("replyAudio");
+                }
+                : undefined,
         });
         const timer = setTimeout(
             () => finished.resolve(`timed out after ${timeoutMs / 1000} s`),

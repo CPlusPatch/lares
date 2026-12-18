@@ -198,6 +198,7 @@ Deno.test("the first audio of a spoken reply is timed", async () => {
 
             assertEquals(result.problem, undefined);
             assertEquals(typeof result.latency.audio, "number");
+            assertEquals(result.latency.replyAudio, result.latency.audio);
         });
     });
 });
