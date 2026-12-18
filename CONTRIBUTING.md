@@ -37,9 +37,9 @@ A few tests don't run by default:
 
 The replay plays recorded utterances through the core and a real speech-to-text service, and checks
 what was heard and which tools were called. It uses the services in your config, so set up
-`[speech.stt]` first (see the [README](README.md#speech-services)). With `[speech.tts]` it also
-reports the time to the first audio and to the first audio of the reply, and says whether the first
-audio's median is within the 1500 ms budget. The budget doesn't change the result.
+`[speech.stt]` first (see [Speech services](docs/speech.md)). With `[speech.tts]` it also reports
+the time to the first audio and to the first audio of the reply, and says whether the first audio's
+median is within the 1500 ms budget. The budget doesn't change the result.
 
 ```sh
 deno task replay                  # the corpus in tests/replay
