@@ -4,7 +4,7 @@ import type { Aside } from "../brain/conversations.ts";
 import { fakeBrain } from "../brain/fake.ts";
 import type { HomeAssistantConversation } from "../home_assistant/conversation.ts";
 import { turnVoice } from "../speech/voice.ts";
-import { conversationRunner } from "./runner.ts";
+import { conversationRunner, type Route } from "./runner.ts";
 import type { Transcribe } from "./utterance.ts";
 
 const until = async (condition: () => boolean): Promise<void> => {
@@ -35,6 +35,7 @@ const setUp = (options: {
     const prompts: string[] = [];
     const asked: Asked[] = [];
     const handled: Aside[] = [];
+    const routes: Route[] = [];
     const ids = ["t1", "t2", "t3"];
     const defaultLanguage = options.defaultLanguage ?? "en";
     const ask: HomeAssistantConversation = ({ text, language }) => {
@@ -80,10 +81,11 @@ const setUp = (options: {
                 handled.push(exchange);
             },
         },
+        onRoute: (route) => routes.push(route),
         newId: () => ids.shift() ?? fail("out of ids"),
     });
 
-    return { runner, sent, spoken, prompts, asked, handled };
+    return { runner, sent, spoken, prompts, asked, handled, routes };
 };
 
 const speak = (runner: ReturnType<typeof setUp>["runner"]) => {
@@ -214,6 +216,7 @@ Deno.test("a turn cancelled while Home Assistant answers is not spoken or record
     const sent: CoreMessage[] = [];
     const handled: Aside[] = [];
     const prompts: string[] = [];
+    const routes: string[] = [];
     let release: (speech: string) => void = () => {};
     const runner = conversationRunner({
         send: (message) => sent.push(message),
@@ -233,6 +236,7 @@ Deno.test("a turn cancelled while Home Assistant answers is not spoken or record
             minConfidence: 0.5,
             handled: (exchange) => handled.push(exchange),
         },
+        onRoute: (route) => routes.push(route),
         newId: () => "t1",
     });
 
@@ -245,4 +249,20 @@ Deno.test("a turn cancelled while Home Assistant answers is not spoken or record
     assertEquals(sent.some((m) => m.type === "reply_delta"), false);
     assertEquals(handled, []);
     assertEquals(prompts, []);
+    assertEquals(routes, []);
+});
+
+Deno.test("each turn reports whether a control word, Home Assistant or the brain took it", async () => {
+    const { runner, sent, routes } = setUp({
+        answer: (text) => text === "turn on the fan" ? "Done." : undefined,
+    });
+
+    runner.text("stop");
+    await until(() => doneOf(sent, "t1") !== undefined);
+    runner.text("turn on the fan");
+    await until(() => doneOf(sent, "t2") !== undefined);
+    runner.text("tell me a joke");
+    await until(() => doneOf(sent, "t3") !== undefined);
+
+    assertEquals(routes, ["control", "home_assistant", "brain"]);
 });

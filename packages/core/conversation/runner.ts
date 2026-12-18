@@ -13,6 +13,9 @@ import { type Transcribe, utterances } from "./utterance.ts";
 
 const logger = getLogger(["lares", "conversation"]);
 
+/** Who answers a turn: a control word, Home Assistant's fast path or the brain. */
+export type Route = "control" | "home_assistant" | "brain";
+
 /** One conversation: what an endpoint connection drives. */
 export type ConversationSession = {
     /** Starts a turn from the user's text, cancelling the current one. */
@@ -44,7 +47,8 @@ export type ConversationSession = {
  * brain conversation; without it, "start over" goes to the brain like any phrase. `homeAssistant`
  * offers each turn that isn't a control word to Home Assistant first, unless the speech-to-text
  * confidence is below `minConfidence`. When it handles the turn, its speech is the reply, the brain
- * isn't called, and `handled` gets the exchange.
+ * isn't called, and `handled` gets the exchange. `onRoute` hears the route of each turn, once it
+ * is known and before the brain starts.
  */
 export const conversationRunner = (options: {
     send: (message: CoreMessage) => void;
@@ -63,6 +67,7 @@ export const conversationRunner = (options: {
         handled: (exchange: Aside) => void;
     };
     voice?: (turn: { turn_id: string; signal: AbortSignal }) => Voice;
+    onRoute?: (route: Route) => void;
     newId?: () => string;
     now?: () => Date;
 }): ConversationSession => {
@@ -249,6 +254,16 @@ export const conversationRunner = (options: {
                 ? await homeAssistantLine(turn_id, prompt, signal)
                 : undefined;
             let reply = "";
+
+            if (!signal.aborted) {
+                options.onRoute?.(
+                    line !== undefined
+                        ? "control"
+                        : fast !== undefined
+                        ? "home_assistant"
+                        : "brain",
+                );
+            }
 
             if (fast !== undefined) {
                 reply = fast;

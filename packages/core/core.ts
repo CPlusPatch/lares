@@ -5,7 +5,7 @@ import type { Brain } from "./brain/brain.ts";
 import { type BrainConversation, brainConversations } from "./brain/conversations.ts";
 import { systemPrompt } from "./brain/system_prompt.ts";
 import type { Config } from "./config/load.ts";
-import { conversationRunner, type ConversationSession } from "./conversation/runner.ts";
+import { conversationRunner, type ConversationSession, type Route } from "./conversation/runner.ts";
 import type { Transcribe } from "./conversation/utterance.ts";
 import type { HomeAssistantConversation } from "./home_assistant/conversation.ts";
 import type { SpeechService } from "./speech/services.ts";
@@ -47,6 +47,7 @@ export type Core = {
  * `sendAudio`, and `stt` hears the utterances. `homeAssistant` answers a turn before the brain does,
  * unless `home_assistant.fast_path` is off, and what it handled reaches the brain's next turn.
  * `onToolCall` sees every tool call, also the `read` ones the audit log leaves out.
+ * `onRoute` sees how each turn was routed.
  */
 export const createCore = (
     options: {
@@ -56,6 +57,7 @@ export const createCore = (
         stt?: SpeechService;
         homeAssistant?: HomeAssistantConversation;
         onToolCall?: (entry: AuditEntry) => void;
+        onRoute?: (route: Route) => void;
     },
 ): Core => {
     const { config } = options;
@@ -159,6 +161,7 @@ export const createCore = (
                         tts !== undefined && sendAudio !== undefined,
                     ),
                 tier: config.brain.default_tier,
+                onRoute: options.onRoute,
                 transcribe: hear,
                 confirmationTimeoutMs: config.confirmations.timeout_s * 1000,
                 defaultLanguage,
