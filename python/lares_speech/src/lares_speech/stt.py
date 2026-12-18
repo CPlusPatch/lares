@@ -93,6 +93,7 @@ class SttHandler(AsyncEventHandler):
             self._converter = _new_converter()
             self._audio = bytearray()
             self._overflowed = False
+            self._model.preload()
         elif AudioChunk.is_type(event.type):
             await self._buffer(AudioChunk.from_event(event))
         elif AudioStop.is_type(event.type):

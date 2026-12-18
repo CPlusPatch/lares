@@ -33,6 +33,7 @@ SAMPLE_WIDTH = 2
 CHANNELS = 1
 CHUNK_SECONDS = 0.1
 MAX_CHARS = 10_000
+PRELOAD_EVENT = "lares-preload"
 
 # A sentence ends at ./!/?/… plus closing quotes or brackets before whitespace, or at a newline.
 _SENTENCE_END = re.compile(r"""[.!?\u2026]+["'\u201d\u2019)\]]*\s+|\n\s*""")
@@ -128,6 +129,9 @@ class TtsHandler(AsyncEventHandler):
             self._set_hint(synthesize.voice)
             await self._feed(synthesize.text)
             await self._finish()
+        elif event.type == PRELOAD_EVENT:
+            for voice in self._voices.values():
+                voice.preload()
         else:
             log.debug("Ignoring %s event", event.type)
 

@@ -116,8 +116,9 @@ uv run lares-speech tts   # Piper with the jarvis-high voice, on tcp://127.0.0.1
 ```
 
 The first run downloads the model to `~/.cache/lares/models` (about 670 MB for STT and 114 MB for
-TTS). Models load on the first request and unload after two minutes without one. `--help` lists the
-options.
+TTS). STT loads its model when an utterance's audio starts, and TTS when the core sends
+`lares-preload` on a wake or at the first request. Both unload after two minutes idle. `--help`
+lists the options.
 
 Both services take `--languages en,fr`, and the first language is the default. The English voice is
 jarvis-high and the French one is fr_FR-siwis-medium. Pass the same list as `languages` in the

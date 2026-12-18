@@ -24,7 +24,7 @@ from lares_speech.idle import IdleModel
 from lares_speech.info import tts_info
 from lares_speech.language import LanguageDetector
 from lares_speech.models import JARVIS_HIGH, SIWIS_MEDIUM, VOICES
-from lares_speech.tts import Synthesizer, TtsHandler, split_sentences
+from lares_speech.tts import PRELOAD_EVENT, Synthesizer, TtsHandler, split_sentences
 
 RATE = 1000
 BYTES_PER_CHAR = 100
@@ -318,6 +318,21 @@ async def test_synthesis_exception_gives_error_event(tmp_path: Path) -> None:
 )
 def test_split_sentences(text: str, sentences: list[str], rest: str) -> None:
     assert split_sentences(text) == (sentences, rest)
+
+
+async def test_preload_event_loads_every_voice(tmp_path: Path) -> None:
+    english, french = FakeSynthesizer(), FakeSynthesizer()
+
+    async with serving_voices({"en": english, "fr": french}, tmp_path / "tts.sock") as uri:
+        async with AsyncClient.from_uri(uri) as client:
+            await client.write_event(Event(type=PRELOAD_EVENT))
+            for _ in range(500):
+                if english.loads and french.loads:
+                    break
+                await asyncio.sleep(0.01)
+            await assert_still_answers_describe(client)
+
+    assert (english.loads, french.loads) == (1, 1)
 
 
 ENGLISH = "Good evening, how are you doing today? "

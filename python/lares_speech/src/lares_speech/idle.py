@@ -32,6 +32,18 @@ class IdleModel[T]:
 
         return await asyncio.shield(task)
 
+    def preload(self) -> None:
+        """Loads the model in the background if it isn't loaded, then idles as after a run."""
+        task = asyncio.create_task(self._preload())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _preload(self) -> None:
+        try:
+            await self._run(lambda _model: None)
+        except Exception:
+            log.exception("Preloading the model failed")
+
     async def _run[R](self, fn: Callable[[T], R]) -> R:
         self._in_use += 1
         self._cancel_timer()

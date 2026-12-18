@@ -122,16 +122,31 @@ async def test_audio_arrives_as_16khz_mono_float32_and_transcript_returns(tmp_pa
     assert np.allclose(samples[100:-100], 0.25)
 
 
-async def test_empty_audio_gives_empty_transcript_without_loading(tmp_path: Path) -> None:
-    loader = Loader(FakeRecognizer())
-    model = IdleModel(loader, 0)
+async def test_empty_audio_gives_empty_transcript_without_transcribing(tmp_path: Path) -> None:
+    recognizer = FakeRecognizer()
+    model = IdleModel(Loader(recognizer), 0)
 
     async with serving(model, tmp_path / "stt.sock") as uri:
         event = await transcribe(uri, [])
 
     assert Transcript.from_event(event).text == ""
-    assert loader.loads == 0
-    assert not model.loaded
+    assert recognizer.received == []
+
+
+async def test_the_model_starts_loading_at_audio_start(tmp_path: Path) -> None:
+    loader = Loader(FakeRecognizer())
+    model = IdleModel(loader, 0)
+
+    async with serving(model, tmp_path / "stt.sock") as uri:
+        async with AsyncClient.from_uri(uri) as client:
+            await client.write_event(AudioStart(rate=16000, width=2, channels=1).event())
+            for _ in range(500):
+                if model.loaded:
+                    break
+                await asyncio.sleep(0.01)
+
+    assert model.loaded
+    assert loader.loads == 1
 
 
 async def test_recognizer_exception_gives_error_event(tmp_path: Path) -> None:
