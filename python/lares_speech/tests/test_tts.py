@@ -24,7 +24,13 @@ from lares_speech.idle import IdleModel
 from lares_speech.info import tts_info
 from lares_speech.language import LanguageDetector
 from lares_speech.models import JARVIS_HIGH, SIWIS_MEDIUM, VOICES
-from lares_speech.tts import PRELOAD_EVENT, Synthesizer, TtsHandler, split_sentences
+from lares_speech.tts import (
+    PRELOAD_EVENT,
+    Synthesizer,
+    TtsHandler,
+    split_first_clause,
+    split_sentences,
+)
 
 RATE = 1000
 BYTES_PER_CHAR = 100
@@ -318,6 +324,68 @@ async def test_synthesis_exception_gives_error_event(tmp_path: Path) -> None:
 )
 def test_split_sentences(text: str, sentences: list[str], rest: str) -> None:
     assert split_sentences(text) == (sentences, rest)
+
+
+@pytest.mark.parametrize(
+    ("text", "clause", "rest"),
+    [
+        ("", None, ""),
+        ("Certainly, sir, I will do that", None, "Certainly, sir, I will do that"),
+        ("I checked the calendar for you, and ", "I checked the calendar for you,", "and "),
+        ("Today we have 1,000 items in stock", None, "Today we have 1,000 items in stock"),
+        ("One two three four, five", "One two three four,", "five"),
+        ("One two three four; five", "One two three four;", "five"),
+        ("One two three four: five", "One two three four:", "five"),
+        ("One two, three four five, six", "One two, three four five,", "six"),
+        ("One two three four,", None, "One two three four,"),
+        ("No boundary in this text at all", None, "No boundary in this text at all"),
+    ],
+)
+def test_split_first_clause(text: str, clause: str | None, rest: str) -> None:
+    assert split_first_clause(text) == (clause, rest)
+
+
+async def wait_for_texts(synthesizer: FakeSynthesizer, count: int) -> None:
+    for _ in range(500):
+        if len(synthesizer.texts) >= count:
+            return
+        await asyncio.sleep(0.01)
+
+
+async def test_the_first_clause_starts_audio_before_a_sentence_ends(tmp_path: Path) -> None:
+    synthesizer = FakeSynthesizer()
+
+    async with serving(synthesizer, tmp_path / "tts.sock") as uri:
+        async with AsyncClient.from_uri(uri) as client:
+            await client.write_event(SynthesizeStart().event())
+            await client.write_event(
+                SynthesizeChunk(text="I checked the calendar for you, and ").event()
+            )
+            assert AudioStart.is_type((await read_event(client)).type)
+            assert synthesizer.texts == ["I checked the calendar for you,"]
+
+            await client.write_event(SynthesizeChunk(text="you have two meetings, both ").event())
+            await client.write_event(SynthesizeChunk(text="before noon. Done").event())
+            await client.write_event(SynthesizeStop().event())
+            await read_until(client, SynthesizeStopped)
+
+    assert synthesizer.texts == [
+        "I checked the calendar for you,",
+        "and you have two meetings, both before noon.",
+        "Done",
+    ]
+
+
+async def test_a_clause_is_not_split_after_a_sentence_was_spoken(tmp_path: Path) -> None:
+    synthesizer = FakeSynthesizer()
+    text = "Done. Then I looked at the calendar for you, and "
+
+    async with serving(synthesizer, tmp_path / "tts.sock") as uri:
+        async with AsyncClient.from_uri(uri) as client:
+            await client.write_event(Synthesize(text=text).event())
+            await read_until(client, AudioStop)
+
+    assert synthesizer.texts == ["Done.", "Then I looked at the calendar for you, and"]
 
 
 async def test_preload_event_loads_every_voice(tmp_path: Path) -> None:

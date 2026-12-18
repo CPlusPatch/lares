@@ -34,9 +34,12 @@ CHANNELS = 1
 CHUNK_SECONDS = 0.1
 MAX_CHARS = 10_000
 PRELOAD_EVENT = "lares-preload"
+FIRST_CLAUSE_MIN_WORDS = 4
 
 # A sentence ends at ./!/?/… plus closing quotes or brackets before whitespace, or at a newline.
 _SENTENCE_END = re.compile(r"""[.!?\u2026]+["'\u201d\u2019)\]]*\s+|\n\s*""")
+# A clause ends at , ; or : before whitespace, so "1,000" never splits.
+_CLAUSE_END = re.compile(r"[,;:]\s+")
 
 
 class Synthesizer(Protocol):
@@ -79,6 +82,16 @@ def split_sentences(text: str) -> tuple[list[str], str]:
     return sentences, text[start:]
 
 
+def split_first_clause(text: str) -> tuple[str | None, str]:
+    """Splits off the first clause when it has enough words, else returns `(None, text)`."""
+    for match in _CLAUSE_END.finditer(text):
+        clause = text[: match.start() + 1].strip()
+        if len(clause.split()) >= FIRST_CLAUSE_MIN_WORDS:
+            return clause, text[match.end() :]
+
+    return None, text
+
+
 class TtsHandler(AsyncEventHandler):
     """Speaks each sentence in the voice of its language, the first of `voices` by default."""
 
@@ -106,6 +119,7 @@ class TtsHandler(AsyncEventHandler):
         self._pending = ""
         self._chars = 0
         self._started = False
+        self._spoken = False
         self._failed = False
 
     async def handle_event(self, event: Event) -> bool:
@@ -156,6 +170,12 @@ class TtsHandler(AsyncEventHandler):
         for sentence in sentences:
             await self._speak(sentence)
 
+        # Only the first chunk may be a clause: first audio sooner, later chunks keep prosody.
+        if not sentences and not self._spoken:
+            clause, self._pending = split_first_clause(self._pending)
+            if clause:
+                await self._speak(clause)
+
     async def _finish(self) -> None:
         rest = self._pending.strip()
         self._pending = ""
@@ -172,6 +192,7 @@ class TtsHandler(AsyncEventHandler):
         self._reset()
 
     async def _speak(self, text: str) -> None:
+        self._spoken = True
         language = self._detector.detect(text, self._hint)
         pcm = await self._run(language, lambda synthesizer: synthesizer.synthesize(text))
         if not pcm:
