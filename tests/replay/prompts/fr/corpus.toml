@@ -6,7 +6,6 @@ wake_word = "hey_jarvis"
 [[cases]]
 wav = "heure.wav"
 text = "Quelle heure est-il ?"
-tools = [{ name = "time", verdict = "allow" }]
 
 [[cases]]
 wav = "heure-tokyo.wav"
@@ -16,7 +15,6 @@ tools = [{ name = "time", verdict = "allow", input = { time_zone = "Asia/Tokyo" 
 [[cases]]
 wav = "jour.wav"
 text = "Quel jour sommes-nous ?"
-tools = [{ name = "time", verdict = "allow" }]
 
 [[cases]]
 wav = "multiplier.wav"

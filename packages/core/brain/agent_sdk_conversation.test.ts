@@ -94,11 +94,31 @@ Deno.test("the conversation's session options go to the query and nothing else i
     }
 });
 
+const clock = {
+    now: () => new Date("2026-12-18T12:01:00Z"),
+    timeZone: "Europe/Paris",
+};
+const timeLine = "It's Friday, 18 December 2026 at 13:01 (Europe/Paris).";
+
+Deno.test("the prompt starts with the local date and time, before any asides", async () => {
+    const { sdk, calls } = scriptedSdk({ start: finish });
+    const { conversation } = fakeConversation({ sessionId: "c1" }, undefined, [
+        { user: "turn off the light", reply: "Done." },
+    ]);
+
+    await drain(agentSdkBrain({ gateway, sdk, conversation, ...clock }).stream(turn()));
+
+    const prompt = String(calls[0].prompt);
+    assertEquals(prompt.startsWith(`${timeLine}\n\nSince your last reply`), true);
+});
+
 Deno.test("the prompt starts with the asides the conversation held, and is the user's text without any", async () => {
     const cases = [
         {
             asides: [{ user: "turn off the light", reply: "Done." }],
             prompt: [
+                timeLine,
+                "",
                 "Since your last reply, Home Assistant answered these requests itself:",
                 "User: turn off the light",
                 "Home Assistant: Done.",
@@ -106,14 +126,14 @@ Deno.test("the prompt starts with the asides the conversation held, and is the u
                 "p",
             ].join("\n"),
         },
-        { asides: [], prompt: "p" },
+        { asides: [], prompt: `${timeLine}\n\np` },
     ];
 
     for (const { asides, prompt } of cases) {
         const { sdk, calls } = scriptedSdk({ start: finish });
         const { conversation, reads } = fakeConversation({ sessionId: "c1" }, undefined, asides);
 
-        await drain(agentSdkBrain({ gateway, sdk, conversation }).stream(turn()));
+        await drain(agentSdkBrain({ gateway, sdk, conversation, ...clock }).stream(turn()));
 
         assertEquals(calls[0].prompt, prompt);
         assertEquals(reads.count, 1);

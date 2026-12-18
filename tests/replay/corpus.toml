@@ -5,12 +5,10 @@ wake_word = "hey_jarvis"
 [[cases]]
 wav = "time.wav"
 text = "What time is it?"
-tools = [{ name = "time", verdict = "allow" }]
 
 [[cases]]
 wav = "time-wake.wav"
 text = "What time is it?"
-tools = [{ name = "time", verdict = "allow" }]
 
 [[cases]]
 wav = "time-new-york.wav"
@@ -20,7 +18,6 @@ tools = [{ name = "time", verdict = "allow", input = { time_zone = "America/New_
 [[cases]]
 wav = "date.wav"
 text = "What day is it today?"
-tools = [{ name = "time", verdict = "allow" }]
 
 [[cases]]
 wav = "multiply.wav"

@@ -76,3 +76,10 @@ Deno.test("a spoken prompt names the languages of the voice", () => {
             .includes("Your voice"),
     );
 });
+
+Deno.test("the prompt says requests start with the local time, and to call time for other zones", () => {
+    const prompt = systemPrompt({ name: "Lares", languages: ["en"], speaks: false, notes: [] });
+
+    assertStringIncludes(prompt, "Each request starts with the current local date and time");
+    assertStringIncludes(prompt, "call the time tool only for another time zone");
+});

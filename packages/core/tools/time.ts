@@ -1,6 +1,16 @@
 import { z } from "zod";
 import { defineTool, type Tool } from "./tool.ts";
 
+/** `date` as a full date and short time in `timeZone`. Throws on an unknown time zone. */
+export const formatTime = (date: Date, timeZone: string): string => {
+    try {
+        return new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeStyle: "short", timeZone })
+            .format(date);
+    } catch {
+        throw new Error(`Unknown time zone: ${timeZone}`);
+    }
+};
+
 /** The current date and time, in the given or the local time zone. */
 export const timeTool = (options: { now?: () => Date; timeZone?: string } = {}): Tool => {
     const now = options.now ?? (() => new Date());
@@ -8,7 +18,7 @@ export const timeTool = (options: { now?: () => Date; timeZone?: string } = {}):
     return defineTool({
         name: "time",
         description:
-            "Gives the current date and time, optionally in an IANA time zone such as Europe/Paris.",
+            "Gives the current date and time in another time zone, an IANA name such as Asia/Tokyo. The local date and time are at the start of every request.",
         effect_class: "read",
         timeout_ms: 1000,
         input: z.strictObject({
@@ -21,18 +31,9 @@ export const timeTool = (options: { now?: () => Date; timeZone?: string } = {}):
                 Intl.DateTimeFormat().resolvedOptions().timeZone;
             const date = now();
 
-            let text: string;
-            try {
-                text = new Intl.DateTimeFormat("en-GB", {
-                    dateStyle: "full",
-                    timeStyle: "short",
-                    timeZone,
-                }).format(date);
-            } catch {
-                throw new Error(`Unknown time zone: ${timeZone}`);
-            }
-
-            return Promise.resolve(`${text} (${timeZone})\n${date.toISOString()}`);
+            return Promise.resolve(
+                `${formatTime(date, timeZone)} (${timeZone})\n${date.toISOString()}`,
+            );
         },
     });
 };

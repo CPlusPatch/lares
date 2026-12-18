@@ -9,6 +9,7 @@ import type {
 import { getLogger } from "@logtape/logtape";
 import type { ToolGateway } from "../tools/gateway.ts";
 import { withAsides } from "./asides.ts";
+import { withTime } from "./time_note.ts";
 import { type Brain, type BrainTier, type BrainTurn, defaultModels } from "./brain.ts";
 import type { Aside, BrainConversation, SessionOptions } from "./conversations.ts";
 
@@ -97,6 +98,10 @@ export const agentSdkBrain = (
         readonly conversation?: BrainConversation;
         /** How long an interrupted turn may take to end before the SDK process is aborted. */
         readonly interruptTimeoutMs?: number;
+        /** The clock for the date and time that start each prompt. */
+        readonly now?: () => Date;
+        /** The local time zone, by default the system's. */
+        readonly timeZone?: string;
     },
 ): Brain => {
     const { gateway } = options;
@@ -185,7 +190,11 @@ export const agentSdkBrain = (
 
         try {
             response = sdk.query({
-                prompt: withAsides(turn.prompt, asides),
+                prompt: withTime(
+                    withAsides(turn.prompt, asides),
+                    (options.now ?? (() => new Date()))(),
+                    options.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+                ),
                 options: {
                     abortController: controller,
                     includePartialMessages: true,

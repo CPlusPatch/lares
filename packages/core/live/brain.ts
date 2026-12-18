@@ -93,12 +93,28 @@ liveTest("the calculator is called for arithmetic and the reply has the result",
     assert(reply.replace(/[,\s]/g, "").includes("7006652"), `no result in: ${reply}`);
 });
 
-liveTest("the time tool is called for the current time", async (signal) => {
+liveTest(
+    "the time tool is called with a time zone for the time in another place",
+    async (signal) => {
+        const { brain, calls } = liveBrain();
+
+        await ask(brain, "What time is it in Tokyo right now?", signal);
+
+        assert(
+            calls.some((call) =>
+                call.name === "time" && JSON.stringify(call.input).includes("time_zone")
+            ),
+            "the time tool wasn't called with a time zone",
+        );
+    },
+);
+
+liveTest("the local time is answered without any tool call", async (signal) => {
     const { brain, calls } = liveBrain();
 
-    await ask(brain, "What time is it right now? Use the time tool.", signal);
+    await ask(brain, "What time is it?", signal);
 
-    assert(calls.some((call) => call.name === "time"), "the time tool wasn't called");
+    assertEquals(calls.map((call) => call.name), []);
 });
 
 liveTest("a spoken reply from a web search has no links", async (signal) => {

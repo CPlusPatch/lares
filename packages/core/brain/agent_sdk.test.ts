@@ -296,7 +296,7 @@ Deno.test("each tier gets its model", async () => {
         );
 
         assertEquals(deltas, ["hi"]);
-        assertEquals(calls[0].prompt, "p");
+        assertEquals(String(calls[0].prompt).endsWith("\n\np"), true);
         assertEquals(calls[0].options?.model, models[tier]);
         assertEquals(calls[0].options?.tools, ["WebSearch", "WebFetch"]);
         assertEquals(calls[0].options?.settingSources, []);
