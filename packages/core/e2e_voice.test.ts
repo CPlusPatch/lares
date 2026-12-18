@@ -43,6 +43,8 @@ const speakFormat = { rate: 22_050, width: 2, channels: 1 };
 
 /** Answers each synthesis with two audio chunks. */
 const speaks = async (session: Session): Promise<void> => {
+    if ((await session.next())?.type === "lares-preload") return session.drain();
+
     await session.until("synthesize-stop");
     await session.send(
         { type: "audio-start", data: speakFormat },
@@ -125,7 +127,9 @@ Deno.test("a French transcript has the text-to-speech service told the language"
                 await client.waitFor(isDone);
                 await tts.settled();
 
-                const sent = tts.sessions[0].received;
+                const sent = tts.sessions.find((s) =>
+                    s.received[0]?.type !== "lares-preload"
+                )?.received ?? [];
 
                 assertEquals(sent[0], {
                     type: "synthesize-start",
@@ -234,6 +238,39 @@ Deno.test("a wake during a reply cancels it and starts listening", async () => {
             assert(listening.turn_id !== first.turn_id);
 
             await until(() => stt.sessions.length === 1);
+        });
+    });
+});
+
+/** The types of the events a text-to-speech service received. */
+const preloads = (service: Service): string[] =>
+    service.sessions.flatMap((session) => session.received.map((event) => event.type))
+        .filter((type) => type === "lares-preload");
+
+Deno.test("a wake has a speaking session ask the text-to-speech service to preload", async () => {
+    await withService((session) => session.drain(), async (tts) => {
+        await withE2eServer({ ...plain, tts: ready(tts) }, async (connect) => {
+            const client = await connectedClient(connect, { mic: true, speaker: true });
+
+            client.send({ type: "wake", pre_roll_ms: 0 });
+            await until(() => preloads(tts).length > 0);
+
+            assertEquals(preloads(tts), ["lares-preload"]);
+        });
+    });
+});
+
+Deno.test("a wake without a speaker sends the text-to-speech service nothing", async () => {
+    await withService((session) => session.drain(), async (tts) => {
+        await withE2eServer({ ...plain, tts: ready(tts) }, async (connect) => {
+            const client = await connectedClient(connect, { mic: true, speaker: false });
+
+            client.send({ type: "wake", pre_roll_ms: 0 });
+            await client.waitFor((messages) =>
+                messages.some((m) => m.type === "turn_state" && m.state === "listening")
+            );
+
+            assertEquals(preloads(tts), []);
         });
     });
 });

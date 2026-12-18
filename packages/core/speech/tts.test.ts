@@ -1,7 +1,7 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import type { AudioChunk } from "./audio.ts";
 import { SpeechError } from "./errors.ts";
-import { synthesize } from "./tts.ts";
+import { preloadVoices, synthesize } from "./tts.ts";
 import { withService } from "./test_service.ts";
 import type { WyomingEvent } from "./wyoming.ts";
 
@@ -254,4 +254,13 @@ Deno.test("synthesize sends the language as a voice hint, and no voice without i
             ]);
         });
     }
+});
+
+Deno.test("preloadVoices sends one lares-preload event and closes", async () => {
+    await withService((session) => session.drain(), async (service) => {
+        await preloadVoices({ uri: service.uri });
+        await service.settled();
+
+        assertEquals(service.sessions[0].received, [{ type: "lares-preload", data: {} }]);
+    });
 });

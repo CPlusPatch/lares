@@ -1,4 +1,5 @@
 import { dirname } from "node:path";
+import { getLogger } from "@logtape/logtape";
 import { type CoreMessage, upstreamAudio } from "@lares/protocol";
 import { agentSdkBrain } from "./brain/agent_sdk.ts";
 import type { Brain } from "./brain/brain.ts";
@@ -10,7 +11,7 @@ import type { Transcribe } from "./conversation/utterance.ts";
 import type { HomeAssistantConversation } from "./home_assistant/conversation.ts";
 import type { SpeechService } from "./speech/services.ts";
 import { transcribe } from "./speech/stt.ts";
-import { synthesize } from "./speech/tts.ts";
+import { preloadVoices, synthesize } from "./speech/tts.ts";
 import { turnVoice } from "./speech/voice.ts";
 import { conversationStore } from "./store/conversations.ts";
 import { openDatabase } from "./store/db.ts";
@@ -40,6 +41,10 @@ export type Core = {
     /** Closes every open session, waits for their turns to be saved, then closes the database. */
     close: () => Promise<void>;
 };
+
+const logger = getLogger(["lares", "core"]);
+
+const preloadTimeoutMs = 5000;
 
 /**
  * Opens the database and wires the tools and the brain. `brain` defaults to the Agent SDK, and gets
@@ -176,6 +181,21 @@ export const createCore = (
             });
             const session: ConversationSession = {
                 ...runner,
+                wake: (wakeWord) => {
+                    // The voice loads while the user speaks.
+                    if (tts && sendAudio && ttsReady()) {
+                        const signal = AbortSignal.timeout(preloadTimeoutMs);
+
+                        preloadVoices({ uri: tts.uri, signal }).catch((error: unknown) => {
+                            logger.warn("Preloading the voices at {uri} failed: {error}", {
+                                uri: tts.uri,
+                                error,
+                            });
+                        });
+                    }
+
+                    runner.wake(wakeWord);
+                },
                 close: () => {
                     sessions.delete(session);
                     runner.close();

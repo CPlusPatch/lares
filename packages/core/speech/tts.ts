@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { AudioChunk } from "./audio.ts";
 import { consume, exchange } from "./exchange.ts";
+import { connect } from "./wyoming.ts";
 
 const audioFormat = z.object({
     rate: z.number().int().positive(),
@@ -60,4 +61,20 @@ export const synthesize = async function* (options: {
     throw new Error(
         `The text-to-speech service at ${options.uri} closed the connection before it finished.`,
     );
+};
+
+/**
+ * Asks the text-to-speech service at `uri` to load its voices ahead of the first `synthesize`.
+ * Services that don't know the `lares-preload` event ignore it.
+ */
+export const preloadVoices = async (
+    options: { uri: string; signal?: AbortSignal },
+): Promise<void> => {
+    const connection = await connect(options.uri, { signal: options.signal });
+
+    try {
+        await connection.send({ type: "lares-preload", data: {} });
+    } finally {
+        connection.close();
+    }
 };

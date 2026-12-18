@@ -43,6 +43,8 @@ const hears = (...texts: string[]) =>
 const speaks = serving(ttsInfo, async (session: Session) => {
     const format = { rate: 22_050, width: 2, channels: 1 };
 
+    if (session.received[0]?.type === "lares-preload") return session.drain();
+
     await session.until("synthesize-stop");
     await session.send(
         { type: "audio-start", data: format },
