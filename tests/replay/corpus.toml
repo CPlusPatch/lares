@@ -84,3 +84,18 @@ text = "Who wrote Pride and Prejudice?"
 [[cases]]
 wav = "wake-only.wav"
 text = ""
+
+[[cases]]
+wav = "lights-on.wav"
+text = "Turn on the living room lights."
+route = "home_assistant"
+
+[[cases]]
+wav = "stop.wav"
+text = "Stop."
+route = "control"
+
+[[cases]]
+wav = "speak-up.wav"
+text = "Speak up."
+route = "control"

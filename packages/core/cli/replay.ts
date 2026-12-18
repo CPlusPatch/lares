@@ -47,6 +47,7 @@ export const replayCorpus = async (options: {
                     testCase,
                     config,
                     wakeWord: corpus.wake_word,
+                    homeAssistantPhrases: corpus.homeAssistantPhrases,
                     stt,
                     tts,
                     live: options.live,

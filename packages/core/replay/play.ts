@@ -1,7 +1,8 @@
 import { type CoreMessage, upstreamAudio } from "@lares/protocol";
 import type { Config } from "../config/load.ts";
+import { barePhrase } from "../conversation/phrase.ts";
 import { createCore } from "../core.ts";
-import type { ConversationSession } from "../conversation/runner.ts";
+import type { ConversationSession, Route } from "../conversation/runner.ts";
 import { pcmFrames } from "../speech/audio.ts";
 import type { SpeechService } from "../speech/services.ts";
 import type { AuditEntry } from "../tools/audit.ts";
@@ -22,7 +23,7 @@ export type CaseResult = {
     words: number;
     /** Whether the tool calls match the expected ones. */
     actionsRight: boolean;
-    /** Why the case failed: wrong actions, a failed turn or a timeout. */
+    /** Why the case failed: wrong route or actions, a failed turn or a timeout. */
     problem?: string;
     latency: Latency;
 };
@@ -34,7 +35,7 @@ const feed = async (session: ConversationSession, pcm: Uint8Array): Promise<void
 /**
  * Plays `testCase` through a new core with an empty in-memory store. Without `live`, a scripted
  * brain calls the expected tools. A confirmation is answered with the case's answer WAV, or
- * declined when it has none.
+ * declined when it has none. Home Assistant is a fake that handles `homeAssistantPhrases`.
  */
 export const playCase = async (options: {
     testCase: CorpusCase;
@@ -42,6 +43,7 @@ export const playCase = async (options: {
     wakeWord?: string;
     stt?: SpeechService;
     tts?: SpeechService;
+    homeAssistantPhrases: readonly string[];
     live: boolean;
     timeoutMs?: number;
     signal?: AbortSignal;
@@ -49,8 +51,19 @@ export const playCase = async (options: {
     const { testCase, tts, signal } = options;
     const timeoutMs = options.timeoutMs ?? 60_000;
     const calls: AuditEntry[] = [];
+    let route: Route | undefined;
+    const { config } = options;
     const core = createCore({
-        config: { ...options.config, store: { path: ":memory:" } },
+        config: {
+            ...config,
+            store: { path: ":memory:" },
+            home_assistant: { ...config.home_assistant, fast_path: true },
+        },
+        homeAssistant: ({ text }) =>
+            Promise.resolve(
+                options.homeAssistantPhrases.includes(barePhrase(text)) ? "Done." : undefined,
+            ),
+        onRoute: (seen) => route = seen,
         stt: options.stt,
         tts,
         brain: options.live ? undefined : scriptedBrain(testCase.tools),
@@ -136,7 +149,10 @@ export const playCase = async (options: {
             session.endUtterance();
 
             const turnProblem = await finished.promise;
-            const actionsProblem = actionProblem(testCase.tools, calls);
+            const routeProblem = route !== undefined && route !== testCase.route
+                ? `routed to ${route}, expected ${testCase.route}`
+                : undefined;
+            const actionsProblem = routeProblem ?? actionProblem(testCase.tools, calls);
             const text = heard ?? "";
 
             return {

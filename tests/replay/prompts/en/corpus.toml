@@ -231,39 +231,48 @@ text = "Why?"
 [[cases]]
 wav = "short-again.wav"
 text = "Say that again."
+route = "control"
 
 [[cases]]
 wav = "short-louder.wav"
 text = "Louder."
+route = "control"
 
 [[cases]]
 wav = "short-stop.wav"
 text = "Stop."
+route = "control"
 
 [[cases]]
 wav = "short-cancel.wav"
 text = "Cancel that."
+route = "control"
 
 [[cases]]
 wav = "lights-on.wav"
 text = "Turn on the living room lights."
+route = "home_assistant"
 
 [[cases]]
 wav = "lights-off.wav"
 text = "Turn off all the lights."
+route = "home_assistant"
 
 [[cases]]
 wav = "lights-dim.wav"
 text = "Dim the bedroom lights a little."
+route = "home_assistant"
 
 [[cases]]
 wav = "heating.wav"
 text = "Set the heating to 20 degrees."
+route = "home_assistant"
 also = ["Set the heating to twenty degrees."]
 
 [[cases]]
 wav = "volume-up.wav"
 text = "Turn the volume up."
+route = "control"
 
 [[cases]]
 wav = "music-pause.wav"

@@ -150,3 +150,40 @@ Deno.test("a WAV that is not 16 kHz mono 16-bit, or not a WAV, names the file", 
         "/c/a.wav: Invalid WAV",
     );
 });
+
+Deno.test("a case routes to the brain unless it says otherwise", async () => {
+    const corpus = await loadCorpus("/c", {
+        readFile: reader({
+            "/c/corpus.toml": toml(
+                "",
+                '[[cases]]\nwav = "a.wav"\ntext = "hi"\n\n[[cases]]\nwav = "a.wav"\ntext = "stop"\nroute = "control"\n',
+            ),
+            "/c/a.wav": wav(),
+        }),
+    });
+
+    assertEquals(corpus.cases.map(({ route }) => route), ["brain", "control"]);
+});
+
+Deno.test("the phrases of Home Assistant cases are collected, normalised, with their alternatives", async () => {
+    const corpus = await loadCorpus("/c", {
+        readFile: reader({
+            "/c/corpus.toml": toml(
+                "",
+                `[[cases]]
+wav = "a.wav"
+text = "Turn on the fan, please."
+also = ["Switch on the fan"]
+route = "home_assistant"
+
+[[cases]]
+wav = "a.wav"
+text = "Tell me a joke"
+`,
+            ),
+            "/c/a.wav": wav(),
+        }),
+    });
+
+    assertEquals(corpus.homeAssistantPhrases, ["turn on the fan", "switch on the fan"]);
+});

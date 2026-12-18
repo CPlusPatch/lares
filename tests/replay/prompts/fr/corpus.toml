@@ -141,31 +141,38 @@ text = "Pourquoi ?"
 [[cases]]
 wav = "court-repete.wav"
 text = "Répète, s'il te plaît."
+route = "control"
 
 [[cases]]
 wav = "court-plus-fort.wav"
 text = "Plus fort."
+route = "control"
 
 [[cases]]
 wav = "court-arrete.wav"
 text = "Arrête."
+route = "control"
 
 [[cases]]
 wav = "lumiere-allumer.wav"
 text = "Allume la lumière du salon."
+route = "home_assistant"
 
 [[cases]]
 wav = "lumiere-eteindre.wav"
 text = "Éteins toutes les lumières."
+route = "home_assistant"
 
 [[cases]]
 wav = "chauffage.wav"
 text = "Mets le chauffage à 20 degrés."
+route = "home_assistant"
 also = ["Mets le chauffage à vingt degrés."]
 
 [[cases]]
 wav = "volume.wav"
 text = "Monte le volume."
+route = "control"
 
 [[cases]]
 wav = "musique-pause.wav"

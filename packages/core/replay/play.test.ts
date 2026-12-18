@@ -3,7 +3,7 @@ import { config } from "../endpoint/test_server.ts";
 import { serving, sttInfo, ttsInfo } from "../cli/test_speech.ts";
 import { type Service, type Session, withService } from "../speech/test_service.ts";
 import type { CorpusCase, ExpectedTool } from "./corpus.ts";
-import { playCase } from "./play.ts";
+import { playCase as play } from "./play.ts";
 
 const audio = new Uint8Array(6400).fill(5);
 
@@ -20,8 +20,15 @@ const caseOf = (overrides: Partial<CorpusCase> = {}): CorpusCase => ({
     text: "remember milk",
     also: [],
     tools: [remember],
+    route: "brain",
     ...overrides,
 });
+
+const playCase = (
+    options: Omit<Parameters<typeof play>[0], "homeAssistantPhrases"> & {
+        homeAssistantPhrases?: string[];
+    },
+) => play({ homeAssistantPhrases: [], ...options });
 
 const service = (fake: Service) => ({ uri: fake.uri, ready: Promise.resolve() });
 
@@ -226,5 +233,65 @@ Deno.test("a turn that never ends times out", async () => {
         });
 
         assertEquals(result.problem, "timed out after 0.05 s");
+    });
+});
+
+Deno.test("a case routed to Home Assistant is handled by its fake and calls no tools", async () => {
+    await withService(hears("Turn on the fan."), async (stt) => {
+        const result = await playCase({
+            testCase: caseOf({ text: "turn on the fan", tools: [], route: "home_assistant" }),
+            config,
+            stt: service(stt),
+            homeAssistantPhrases: ["turn on the fan"],
+            live: false,
+        });
+
+        assertEquals(result.problem, undefined);
+        assertEquals(result.actionsRight, true);
+    });
+});
+
+Deno.test("a turn that never ends reports the timeout, not a route", async () => {
+    const deaf = serving(sttInfo, (session) => session.drain());
+
+    await withService(deaf, async (stt) => {
+        const result = await playCase({
+            testCase: caseOf({ tools: [], route: "home_assistant" }),
+            config,
+            stt: service(stt),
+            live: false,
+            timeoutMs: 50,
+        });
+
+        assertEquals(result.problem, "timed out after 0.05 s");
+    });
+});
+
+Deno.test("a case expecting the brain fails when Home Assistant handles it", async () => {
+    await withService(hears("turn on the fan"), async (stt) => {
+        const result = await playCase({
+            testCase: caseOf({ text: "turn on the fan", tools: [] }),
+            config,
+            stt: service(stt),
+            homeAssistantPhrases: ["turn on the fan"],
+            live: false,
+        });
+
+        assertEquals(result.problem, "routed to home_assistant, expected brain");
+        assertEquals(result.actionsRight, false);
+    });
+});
+
+Deno.test("a control word case is routed to control", async () => {
+    await withService(hears("Stop."), async (stt) => {
+        const result = await playCase({
+            testCase: caseOf({ text: "stop", tools: [], route: "control" }),
+            config,
+            stt: service(stt),
+            live: false,
+        });
+
+        assertEquals(result.problem, undefined);
+        assertEquals(result.actionsRight, true);
     });
 });

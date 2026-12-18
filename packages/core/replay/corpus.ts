@@ -2,6 +2,7 @@ import { upstreamAudio, verdict } from "@lares/protocol";
 import { parse } from "@std/toml";
 import { join } from "node:path";
 import { z } from "zod";
+import { barePhrase } from "../conversation/phrase.ts";
 import { decodeWav } from "../speech/wav.ts";
 
 const toolSchema = z.strictObject({
@@ -21,6 +22,7 @@ const corpusSchema = z.strictObject({
             wav: z.string().min(1),
             text: z.string(),
             also: z.array(z.string()).default([]),
+            route: z.enum(["brain", "control", "home_assistant"]).default("brain"),
             answer: z.string().min(1).optional(),
             tools: z.array(toolSchema).default([]),
         }).refine(
@@ -46,10 +48,20 @@ export type CorpusCase = {
     /** The PCM of the WAV spoken when a confirmation is asked. */
     answer?: Uint8Array;
     tools: ExpectedTool[];
+    /** Who should answer the turn. */
+    route: "brain" | "control" | "home_assistant";
 };
 
-/** A corpus: the WER it may reach, the wake word and its cases. */
-export type Corpus = { max_wer: number; wake_word?: string; cases: CorpusCase[] };
+/**
+ * A corpus: the WER it may reach, the wake word and its cases. `homeAssistantPhrases` are the bare
+ * phrases of the cases routed to Home Assistant.
+ */
+export type Corpus = {
+    max_wer: number;
+    wake_word?: string;
+    cases: CorpusCase[];
+    homeAssistantPhrases: string[];
+};
 
 const withPath = async <T>(path: string, read: () => T | Promise<T>): Promise<T> => {
     try {
@@ -109,5 +121,12 @@ export const loadCorpus = async (
         });
     }
 
-    return { max_wer: result.data.max_wer, wake_word: result.data.wake_word, cases };
+    return {
+        max_wer: result.data.max_wer,
+        wake_word: result.data.wake_word,
+        cases,
+        homeAssistantPhrases: cases
+            .filter(({ route }) => route === "home_assistant")
+            .flatMap(({ text, also }) => [text, ...also].map(barePhrase)),
+    };
 };

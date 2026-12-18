@@ -63,6 +63,11 @@ ffmpeg -i /tmp/time.wav -ar 16000 -ac 1 tests/replay/time.wav
 Speech-to-text writes numbers as digits or as words. List the other spellings of a case's `text` in
 `also`, and the closest one counts.
 
+A case also says who should answer it with `route`: `"brain"` (the default), `"control"` for a
+control word like "stop", or `"home_assistant"` for a phrase Home Assistant's fast path handles. The
+replay fakes Home Assistant, answering exactly the phrases of the `home_assistant` cases, and a turn
+that takes another route fails.
+
 ### Record your own voice
 
 `tests/replay/prompts/en` and `fr` hold sentences to read aloud. Copy one out of the repo, then
