@@ -8,8 +8,11 @@ import type { Tool } from "./tool.ts";
 
 const logger = getLogger(["lares", "tools"]);
 
-/** Who is calling and when to stop. Aborting `signal` ends the turn. */
-export type CallContext = { turn_id: string; signal: AbortSignal };
+/**
+ * Who is calling and when to stop. Aborting `signal` ends the turn. `onSlow` is called once a
+ * tool has run for the gateway's `slowToolMs`.
+ */
+export type CallContext = { turn_id: string; signal: AbortSignal; onSlow?: () => void };
 
 /** A question for the user about a tool call. `question` words it in the turn's language. */
 export type ConfirmRequest = {
@@ -55,9 +58,12 @@ export const toolGateway = (options: {
     /** Sees every call that reached the verdict step, `read` ones included. */
     onCall?: (entry: AuditEntry) => void;
     now?: () => Date;
+    /** How long a tool runs before its call counts as slow. */
+    slowToolMs?: number;
 }): ToolGateway => {
     const policy = options.policy ?? defaultPolicy;
     const now = options.now ?? (() => new Date());
+    const slowToolMs = options.slowToolMs ?? 1500;
     const byName = new Map<string, Tool>();
 
     for (const tool of options.sources.flat()) {
@@ -130,6 +136,7 @@ export const toolGateway = (options: {
         const stopped = Promise.withResolvers<never>();
         const onAbort = () => stopped.reject(signal.reason);
         signal.addEventListener("abort", onAbort, { once: true });
+        const slow = context.onSlow && setTimeout(context.onSlow, slowToolMs);
 
         try {
             signal.throwIfAborted();
@@ -158,6 +165,7 @@ export const toolGateway = (options: {
             logger.warn("Tool {tool} failed: {message}", { tool: tool.name, message });
             return { outcome: "error", result: { ok: false, error: message }, error: message };
         } finally {
+            clearTimeout(slow);
             signal.removeEventListener("abort", onAbort);
         }
     };

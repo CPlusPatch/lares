@@ -469,6 +469,34 @@ Deno.test("a tool handler rejects once the turn is aborted", async () => {
     assertEquals(error, reason);
 });
 
+Deno.test("onSlowTool fires when the gateway reports a slow call, and not once the turn is aborted", async () => {
+    const calls: Call[] = [];
+    const { run } = fakeQuery(calls, [result("success")]);
+    const slowGateway = {
+        tools: [calculatorTool()],
+        call: (_name: string, _args: unknown, context: { onSlow?: () => void }) => {
+            context.onSlow?.();
+
+            return Promise.resolve({ ok: true, text: "done" });
+        },
+        authorize: () => Promise.resolve({ behavior: "allow" }),
+    } as unknown as ToolGateway;
+    const stubs = fakeSdk(run);
+    const brain = agentSdkBrain({ gateway: slowGateway, sdk: stubs.sdk });
+    const controller = new AbortController();
+    let slow = 0;
+    await collect(brain.stream({ ...turn(controller.signal), onSlowTool: () => slow++ }));
+
+    await stubs.registered[0].handler({}, {});
+
+    assertEquals(slow, 1);
+
+    controller.abort(new Error("stop"));
+    await stubs.registered[0].handler({}, {});
+
+    assertEquals(slow, 1);
+});
+
 const ask = (
     canUseTool: CanUseTool,
     name: string,

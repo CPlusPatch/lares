@@ -115,7 +115,13 @@ export const agentSdkBrain = (
         asides: readonly Aside[],
         asidesRead: () => void,
     ): AsyncGenerator<string> {
-        const context = { turn_id: turn.turn_id, signal: turn.signal };
+        const context = {
+            turn_id: turn.turn_id,
+            signal: turn.signal,
+            onSlow: () => {
+                if (!turn.signal.aborted) turn.onSlowTool?.();
+            },
+        };
         const server = sdk.createSdkMcpServer({
             name: serverName,
             version: "0.0.0",

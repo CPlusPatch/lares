@@ -209,6 +209,30 @@ Deno.test("a timeout is audited as timeout", async () => {
     assertEquals(audit.entries()[0].outcome, "timeout");
 });
 
+Deno.test("onSlow is called once a run passes slowToolMs, never for a slow confirmation", async () => {
+    const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    const { tool: slowTool } = fakeTool({
+        name: "slow",
+        run: () => delay(60).then(() => "done"),
+    });
+    const { tool: fastTool } = fakeTool();
+    const gateway = toolGateway({
+        sources: [[slowTool, fastTool]],
+        audit: memoryAudit(),
+        confirm: () => delay(60).then(() => true),
+        slowToolMs: 20,
+    });
+    let slow = 0;
+    const slowContext = () => ({ ...context(), onSlow: () => slow++ });
+
+    await gateway.call("fake", { value: "a" }, slowContext());
+    const afterFast = slow;
+    await gateway.call("slow", { value: "a" }, slowContext());
+
+    assertEquals(afterFast, 0);
+    assertEquals(slow, 1);
+});
+
 Deno.test("a tool that throws is an error result", async () => {
     const { tool } = fakeTool({ run: () => Promise.reject(new Error("boom")) });
     const { gateway, audit } = setup([tool], true);
