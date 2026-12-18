@@ -14,6 +14,7 @@ Deno.test("an empty config is valid and gets defaults", () => {
     assertEquals(config.policy, { classes: {}, tools: {} });
     assertEquals(config.endpoint, { host: "127.0.0.1", port: 7770, devices: {} });
     assertEquals(config.speech, {});
+    assertEquals(config.tools, { servers: {} });
     assertEquals(config.home_assistant, {
         agent_id: "conversation.home_assistant",
         fast_path: true,
@@ -179,4 +180,38 @@ Deno.test("committed JSON Schema is current", () => {
         JSON.parse(JSON.stringify(configJsonSchema())),
         "schemas/config.json is stale, run `deno task schemas`",
     );
+});
+
+Deno.test("a tool server has defaults, and its names and limits are checked", () => {
+    const parse = (server: unknown, name = "desktop") =>
+        configSchema.parse({ tools: { servers: { [name]: server } } }).tools.servers;
+
+    assertEquals(parse({ command: ["deno", "run", "server.ts"] }), {
+        desktop: { command: ["deno", "run", "server.ts"], env: [], timeout_s: 30, tools: {} },
+    });
+    assertEquals(
+        parse({
+            command: ["a"],
+            env: ["DBUS_SESSION_BUS_ADDRESS"],
+            effect_class: "local_write",
+            timeout_s: "60",
+            tools: { lock_screen: { effect_class: "read", timeout_s: "5" } },
+        }).desktop,
+        {
+            command: ["a"],
+            env: ["DBUS_SESSION_BUS_ADDRESS"],
+            effect_class: "local_write",
+            timeout_s: 60,
+            tools: { lock_screen: { effect_class: "read", timeout_s: 5 } },
+        },
+    );
+    assertThrows(() => parse({}));
+    assertThrows(() => parse({ command: [] }));
+    assertThrows(() => parse({ command: ["a"], timeout_s: 0 }));
+    assertThrows(() => parse({ command: ["a"], timeout_s: 601 }));
+    assertThrows(() => parse({ command: ["a"], effect_class: "write" }));
+    assertThrows(() => parse({ command: ["a"], tools: { x: { timeout_s: 1.5 } } }));
+    assertThrows(() => parse({ command: ["a"], extra: true }));
+    assertThrows(() => parse({ command: ["a"] }, "Desktop"));
+    assertThrows(() => parse({ command: ["a"] }, "my-server"));
 });

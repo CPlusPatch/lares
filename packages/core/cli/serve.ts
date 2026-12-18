@@ -7,6 +7,7 @@ import { homeAssistantConversation } from "../home_assistant/conversation.ts";
 import { readToken } from "../home_assistant/token.ts";
 import { setUpLogging } from "../log.ts";
 import { startSpeech } from "../speech/services.ts";
+import { startMcpServers } from "../tools/mcp/servers.ts";
 import { stopSignals } from "./signals.ts";
 
 /** `lares serve`: runs the core and its endpoint gateway until SIGINT or SIGTERM. */
@@ -21,6 +22,7 @@ export const serveCommand = new Command()
         const logger = getLogger(["lares", "cli"]);
         const stop = stopSignals();
         const speech = startSpeech(config.speech, config.assistant.languages);
+        const mcp = startMcpServers(config.tools.servers);
         let core: Core | undefined;
         let closing = false;
 
@@ -53,7 +55,13 @@ export const serveCommand = new Command()
                 })
                 : undefined;
 
-            core = createCore({ config, tts: speech.tts, stt: speech.stt, homeAssistant });
+            core = createCore({
+                config,
+                tts: speech.tts,
+                stt: speech.stt,
+                homeAssistant,
+                mcpTools: mcp.tools,
+            });
 
             if (Object.keys(config.endpoint.devices).length === 0) {
                 logger.warning(
@@ -72,8 +80,15 @@ export const serveCommand = new Command()
             try {
                 await core?.close();
             } finally {
-                await speech.close();
-                stop.dispose();
+                try {
+                    await speech.close();
+                } finally {
+                    try {
+                        await mcp.close();
+                    } finally {
+                        stop.dispose();
+                    }
+                }
             }
         }
     });

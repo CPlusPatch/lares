@@ -228,6 +228,91 @@
             },
             "additionalProperties": false
         },
+        "tools": {
+            "default": {},
+            "type": "object",
+            "properties": {
+                "servers": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]*$"
+                    },
+                    "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                            "command": {
+                                "minItems": 1,
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                }
+                            },
+                            "env": {
+                                "default": [],
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                }
+                            },
+                            "effect_class": {
+                                "type": "string",
+                                "enum": [
+                                    "read",
+                                    "local_write",
+                                    "external_write",
+                                    "destructive",
+                                    "egress"
+                                ]
+                            },
+                            "timeout_s": {
+                                "default": 30,
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 600
+                            },
+                            "tools": {
+                                "default": {},
+                                "type": "object",
+                                "propertyNames": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                        "effect_class": {
+                                            "type": "string",
+                                            "enum": [
+                                                "read",
+                                                "local_write",
+                                                "external_write",
+                                                "destructive",
+                                                "egress"
+                                            ]
+                                        },
+                                        "timeout_s": {
+                                            "type": "integer",
+                                            "exclusiveMinimum": 0,
+                                            "maximum": 600
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "required": [
+                            "command"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
         "home_assistant": {
             "default": {},
             "type": "object",

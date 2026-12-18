@@ -419,6 +419,53 @@ Deno.test("a tool with an invalid manifest throws at construction", () => {
     assertThrows(() => setup([badTimeout]), Error, "fake");
 });
 
+Deno.test("a function source is read at each use, so its tools come and go", async () => {
+    const { tool: first } = fakeTool({ name: "first" });
+    const { tool: second } = fakeTool({ name: "second" });
+    let current: readonly Tool[] = [first];
+    const gateway = toolGateway({
+        sources: [() => current],
+        audit: memoryAudit(),
+        confirm: () => Promise.resolve(true),
+        policy: { classes: { ...defaultPolicy.classes, local_write: "allow" }, tools: {} },
+    });
+
+    assertEquals(gateway.tools.map((t) => t.name), ["first"]);
+
+    current = [first, second];
+
+    assertEquals(gateway.tools.map((t) => t.name), ["first", "second"]);
+    assertEquals(await gateway.call("second", { value: "a" }, context()), {
+        ok: true,
+        text: "ran a",
+    });
+
+    current = [second];
+
+    assertEquals(gateway.tools.map((t) => t.name), ["second"]);
+    assertEquals(await gateway.call("first", { value: "a" }, context()), {
+        ok: false,
+        error: "Unknown tool: first",
+    });
+});
+
+Deno.test("a function source's duplicate or invalid tool is skipped, and a fixed tool wins", () => {
+    const fixed = fakeTool({ name: "same", description: "fixed" }).tool;
+    const dynamic = fakeTool({ name: "same", description: "dynamic" }).tool;
+    const invalid = fakeTool({ name: "Bad Name" }).tool;
+    const valid = fakeTool({ name: "valid" }).tool;
+    const gateway = toolGateway({
+        sources: [() => [dynamic, invalid, valid], [fixed]],
+        audit: memoryAudit(),
+        confirm: () => Promise.resolve(true),
+    });
+
+    assertEquals(gateway.tools.map((t) => [t.name, t.description]), [
+        ["same", "fixed"],
+        ["valid", "A fake tool."],
+    ]);
+});
+
 Deno.test("the audit records the parsed input", async () => {
     const { tool } = fakeTool({
         input: z.strictObject({ value: z.string().default("d") }),

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type JsonSchema, verdict } from "@lares/protocol";
+import { effectClass, type JsonSchema, verdict } from "@lares/protocol";
 import { defaultModels } from "../brain/brain.ts";
 import { parseServiceUri } from "../speech/uri.ts";
 
@@ -60,6 +60,24 @@ const homeAssistant = z.strictObject({
     });
 });
 
+// A server's name prefixes its tools' names, so it follows the tool name rule.
+const toolServer = z.strictObject({
+    command: z.array(z.string().min(1)).min(1),
+    // Names of core environment variables to pass on, on top of the SDK's default subset.
+    env: z.array(z.string().min(1)).default([]),
+    effect_class: effectClass.optional(),
+    // At most 10 minutes.
+    timeout_s: z.coerce.number().int().positive().max(600).default(30),
+    // Keyed by the server's own tool names.
+    tools: z.record(
+        z.string().min(1),
+        z.strictObject({
+            effect_class: effectClass.optional(),
+            timeout_s: z.coerce.number().int().positive().max(600).optional(),
+        }),
+    ).default({}),
+});
+
 /** The config file: every section and key is optional, and defaults fill the gaps. */
 export const configSchema = z.strictObject({
     log: z.strictObject({
@@ -104,6 +122,10 @@ export const configSchema = z.strictObject({
             z.string().min(1),
             z.strictObject({ token_sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
         ).default({}),
+    }).prefault({}),
+    tools: z.strictObject({
+        // No `_` in a server name, since tools are named `<server>_<tool>` and could clash.
+        servers: z.record(z.string().regex(/^[a-z][a-z0-9]*$/), toolServer).default({}),
     }).prefault({}),
     // Without `url` and `token_file`, Home Assistant is not used.
     home_assistant: homeAssistant.prefault({}),

@@ -49,9 +49,16 @@ type Decision =
     | { allowed: true; entry: AuditEntry }
     | { allowed: false; reason: string; entry: AuditEntry };
 
-/** Merges tool sources into one namespace and applies the policy, confirmation and audit. */
+/** Tools that are fixed, or a function that returns the tools there are right now. */
+export type ToolSource = readonly Tool[] | (() => readonly Tool[]);
+
+/**
+ * Merges tool sources into one namespace and applies the policy, confirmation and audit. A fixed
+ * source with an invalid tool or a duplicate name throws. A function source is read at each use,
+ * and leaves out such a tool with a warning, so a fixed tool always wins.
+ */
 export const toolGateway = (options: {
-    sources: readonly (readonly Tool[])[];
+    sources: readonly ToolSource[];
     policy?: Policy;
     audit: AuditLog;
     confirm: Confirm;
@@ -64,17 +71,63 @@ export const toolGateway = (options: {
     const policy = options.policy ?? defaultPolicy;
     const now = options.now ?? (() => new Date());
     const slowToolMs = options.slowToolMs ?? 1500;
-    const byName = new Map<string, Tool>();
+    // Function sources are read on every call, so each tool is checked once.
+    const checked = new WeakMap<Tool, string | undefined>();
+    const manifestError = (tool: Tool): string | undefined => {
+        if (checked.has(tool)) return checked.get(tool);
 
-    for (const tool of options.sources.flat()) {
         const { input: _input, run: _run, question: _question, final: _final, ...manifest } = tool;
-        const checked = toolManifest.safeParse(manifest);
-        if (!checked.success) {
-            throw new Error(`Invalid tool ${tool.name}: ${z.prettifyError(checked.error)}`);
+        const result = toolManifest.safeParse(manifest);
+        const error = result.success ? undefined : z.prettifyError(result.error);
+
+        checked.set(tool, error);
+
+        return error;
+    };
+
+    const fixed = new Map<string, Tool>();
+
+    for (const source of options.sources) {
+        if (typeof source === "function") continue;
+
+        for (const tool of source) {
+            const error = manifestError(tool);
+            if (error !== undefined) throw new Error(`Invalid tool ${tool.name}: ${error}`);
+            if (fixed.has(tool.name)) throw new Error(`Duplicate tool name: ${tool.name}`);
+            fixed.set(tool.name, tool);
         }
-        if (byName.has(tool.name)) throw new Error(`Duplicate tool name: ${tool.name}`);
-        byName.set(tool.name, tool);
     }
+
+    // A function source is read per turn and per call, so a skipped tool is warned about once.
+    const warned = new Set<string>();
+    const skip = (tool: Tool, reason: string): void => {
+        const key = `${tool.name}: ${reason}`;
+        if (warned.has(key)) return;
+
+        warned.add(key);
+        logger.warn("Skipped tool {tool}: {reason}", { tool: tool.name, reason });
+    };
+
+    const currentTools = (): Map<string, Tool> => {
+        const byName = new Map(fixed);
+
+        for (const source of options.sources) {
+            if (typeof source !== "function") continue;
+
+            for (const tool of source()) {
+                const error = manifestError(tool);
+                if (error !== undefined) {
+                    skip(tool, `invalid manifest: ${error}`);
+                } else if (byName.has(tool.name)) {
+                    skip(tool, "the name is taken");
+                } else {
+                    byName.set(tool.name, tool);
+                }
+            }
+        }
+
+        return byName;
+    };
 
     const record = (entry: AuditEntry): void => {
         if (entry.effect_class !== "read") options.audit.record(entry);
@@ -171,12 +224,14 @@ export const toolGateway = (options: {
     };
 
     return {
-        tools: [...byName.values()],
+        get tools() {
+            return [...currentTools().values()];
+        },
 
         call: async (name, input, context) => {
             context.signal.throwIfAborted();
 
-            const tool = byName.get(name);
+            const tool = currentTools().get(name);
             if (!tool) return { ok: false, error: `Unknown tool: ${name}` };
 
             const parsed = tool.input.safeParse(input);

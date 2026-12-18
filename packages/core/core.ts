@@ -23,6 +23,7 @@ import { endConversationTool } from "./tools/end_conversation.ts";
 import { type ToolGateway, toolGateway } from "./tools/gateway.ts";
 import { memoryTools } from "./tools/memory.ts";
 import { timeTool } from "./tools/time.ts";
+import type { Tool } from "./tools/tool.ts";
 
 /** The core: state and tools shared by every conversation. */
 export type Core = {
@@ -51,6 +52,7 @@ const preloadTimeoutMs = 5000;
  * the conversation of the device it serves. `tts` speaks replies to the sessions that have a
  * `sendAudio`, and `stt` hears the utterances. `homeAssistant` answers a turn before the brain does,
  * unless `home_assistant.fast_path` is off, and what it handled reaches the brain's next turn.
+ * `mcpTools` returns the tools of the MCP servers that are connected now, and is read at each use.
  * `onToolCall` sees every tool call, also the `read` ones the audit log leaves out.
  * `onRoute` sees how each turn was routed.
  */
@@ -61,6 +63,7 @@ export const createCore = (
         tts?: SpeechService;
         stt?: SpeechService;
         homeAssistant?: HomeAssistantConversation;
+        mcpTools?: () => readonly Tool[];
         onToolCall?: (entry: AuditEntry) => void;
         onRoute?: (route: Route) => void;
     },
@@ -156,7 +159,11 @@ export const createCore = (
                 brain: (confirm, endConversation) =>
                     makeBrain(
                         toolGateway({
-                            sources: [tools, [endConversationTool(endConversation)]],
+                            sources: [
+                                tools,
+                                [endConversationTool(endConversation)],
+                                ...(options.mcpTools ? [options.mcpTools] : []),
+                            ],
                             policy: config.policy,
                             audit,
                             confirm,

@@ -18,8 +18,9 @@
     "jsr:@std/tar@~0.1.10": "0.1.10",
     "jsr:@std/text@^1.0.19": "1.1.0",
     "jsr:@std/toml@1.0.11": "1.0.11",
-    "npm:@anthropic-ai/claude-agent-sdk@0.3.347": "0.3.347_zod@4.6.7_@cfworker+json-schema@4.1.8",
+    "npm:@anthropic-ai/claude-agent-sdk@0.3.347": "0.3.347_@modelcontextprotocol+sdk@1.32.2_zod@4.6.7",
     "npm:@cfworker/json-schema@4.1.8": "4.1.8",
+    "npm:@modelcontextprotocol/sdk@1.32.2": "1.32.2_@cfworker+json-schema@4.1.8_zod@4.6.7",
     "npm:mathjs@15.3.0": "15.3.0",
     "npm:zod@4.6.7": "4.6.7"
   },
@@ -149,7 +150,7 @@
       "os": ["win32"],
       "cpu": ["x64"]
     },
-    "@anthropic-ai/claude-agent-sdk@0.3.347_zod@4.6.7_@cfworker+json-schema@4.1.8": {
+    "@anthropic-ai/claude-agent-sdk@0.3.347_@modelcontextprotocol+sdk@1.32.2_zod@4.6.7": {
       "integrity": "sha512-EaFgkFe2yIOnDzmDGwBe0CCRvssdMRg2z674/R1H/iHED3yjXQ16rnIR3IX/ReyhRnIGTzHWkJDdwweiuuIAAw==",
       "dependencies": [
         "@anthropic-ai/sdk",
@@ -783,6 +784,7 @@
       "jsr:@std/toml@1.0.11",
       "npm:@anthropic-ai/claude-agent-sdk@0.3.347",
       "npm:@cfworker/json-schema@4.1.8",
+      "npm:@modelcontextprotocol/sdk@1.32.2",
       "npm:mathjs@15.3.0",
       "npm:zod@4.6.7"
     ]
